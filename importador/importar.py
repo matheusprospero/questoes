@@ -206,6 +206,9 @@ def main():
             "nivel": lote.get("nivel"),
             "dificuldade": q.get("dificuldade", 3),
             "gabarito_certo": q.get("gabarito_certo"),
+            # opcionais: lote pode nascer oculto (liberada=false) e com código legível
+            "liberada": q.get("liberada", lote.get("liberada", True)),
+            "codigo": q.get("codigo"),
         }
         criada = api("POST", "/rest/v1/questoes", body=questao,
                      extra_headers={"Prefer": "return=representation"})

@@ -66,3 +66,4 @@ A URL do projeto é lida automaticamente do `.env` da raiz (`VITE_SUPABASE_URL`)
 - Cada questão pode ter sua própria `"disciplina"` (sobrepõe a do lote) — útil para provas
   que misturam matérias. Disciplinas, bancas, órgãos e assuntos são criados se não existirem.
 ```
+- Opcionais no lote (ou por questão): `"liberada": false` (a questão nasce oculta para os alunos) e `"codigo": "PONTAL-2026-ARTE-01"` (código legível que ordena a lista do banco).
