@@ -42,9 +42,12 @@ A URL do projeto é lida automaticamente do `.env` da raiz (`VITE_SUPABASE_URL`)
   "cargo": "Professor de Educação Básica I",
   "nivel": "superior",                // fundamental | medio | superior
   "imagens_dir": "imagens",           // pasta das imagens, relativa ao JSON
+  "liberada": false,                  // opcional: entra escondida do aluno até o professor liberar (padrão do banco: true)
+  "img_dpi": 200,                     // opcional: figuras no tamanho natural (px*96/dpi); sem isso, 25% da largura
   "questoes": [
     {
       "num": 22,
+      "codigo": "TJSP-2023-MAT-22",           // opcional (índice único; ordena a lista do banco)
       "assunto": "Estatística e gráficos",   // criado se não existir
       "dificuldade": 3,                       // 1 a 5
       "enunciado": "<p>...</p>{{IMG:q22_grafico.png}}<p>...</p>",
@@ -66,3 +69,6 @@ A URL do projeto é lida automaticamente do `.env` da raiz (`VITE_SUPABASE_URL`)
 - Cada questão pode ter sua própria `"disciplina"` (sobrepõe a do lote) — útil para provas
   que misturam matérias. Disciplinas, bancas, órgãos e assuntos são criados se não existirem.
 ```
+
+`{{IMG:arquivo.png}}` também funciona dentro do texto de uma **alternativa** (figura em linha,
+usada quando as alternativas são diagramas).

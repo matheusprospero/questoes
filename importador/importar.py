@@ -114,6 +114,13 @@ def upload_imagem(caminho_local, caminho_storage):
 IMG_HTML = ('<p><img src="{url}" alt="figura da questão" '
             'style="width:25%;max-width:100%;height:auto;display:block;margin:10px 0" /></p>')
 
+def largura_png(caminho):
+    """Largura em px de um PNG (lê o cabeçalho; só biblioteca padrão)."""
+    import struct
+    with open(caminho, "rb") as f:
+        cab = f.read(24)
+    return struct.unpack(">I", cab[16:20])[0] if cab[:8] == b"\x89PNG\r\n\x1a\n" else None
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     flags = {a for a in sys.argv[1:] if a.startswith("--")}
@@ -175,22 +182,49 @@ def main():
             print(f"  imagem enviada: {destino}")
         return url_imagem[nome_arquivo]
 
-    total = 0
-    for q in lote["questoes"]:
-        enun = q["enunciado"]
+    # Largura das figuras: padrão 25% (figuras pequenas das provas antigas). Se o lote
+    # declara "img_dpi" (ex.: 200 para recortes de PDF feitos a 200 dpi), a figura sai no
+    # tamanho natural (px*96/dpi), limitada à largura da coluna.
+    dpi = lote.get("img_dpi")
+    def tag_img(arq, url, bloco):
+        w = largura_png(os.path.join(img_dir, arq)) if dpi else None
+        if w:
+            estilo = f"width:{round(w*96/dpi)}px;max-width:100%;height:auto;"
+        else:
+            estilo = "width:25%;max-width:100%;height:auto;"
+        estilo += "display:block;margin:10px 0" if bloco else "display:inline-block;vertical-align:middle;margin:4px 0"
+        return f'<img src="{url}" alt="figura da questão" style="{estilo}" />'
+
+    def resolver_imagens(txt):
         # 1) placeholder DENTRO de um src="..." → recebe só a URL
         #    (evita aninhar <p><img>…</p> dentro de outra tag img)
-        enun = re.sub(
-            r'src="\{\{IMG:([^}]+)\}\}"',
-            lambda m: 'src="' + get_img_url(m.group(1)) + '"',
-            enun,
-        )
-        # 2) placeholder sozinho no texto → vira o bloco <p><img …/></p>
-        while "{{IMG:" in enun:
-            ini = enun.index("{{IMG:")
-            fim = enun.index("}}", ini)
-            arq = enun[ini + 6:fim]
-            enun = enun[:ini] + IMG_HTML.format(url=get_img_url(arq)) + enun[fim + 2:]
+        txt = re.sub(r'src="\{\{IMG:([^}]+)\}\}"',
+                     lambda m: 'src="' + get_img_url(m.group(1)) + '"', txt)
+        # 2) placeholder sozinho no texto → vira a tag <img>; no enunciado, em bloco próprio
+        while "{{IMG:" in txt:
+            ini = txt.index("{{IMG:")
+            fim = txt.index("}}", ini)
+            arq = txt[ini + 6:fim]
+            html_img = tag_img(arq, get_img_url(arq), True)
+            if dpi is None:
+                html_img = IMG_HTML.format(url=get_img_url(arq))
+            else:
+                html_img = "<p>" + html_img + "</p>"
+            txt = txt[:ini] + html_img + txt[fim + 2:]
+        return txt
+
+    def resolver_alt(txt):
+        # figura numa alternativa: fica em linha (não em bloco) com a letra
+        while "{{IMG:" in txt:
+            ini = txt.index("{{IMG:")
+            fim = txt.index("}}", ini)
+            arq = txt[ini + 6:fim]
+            txt = txt[:ini] + tag_img(arq, get_img_url(arq), False) + txt[fim + 2:]
+        return txt
+
+    total = 0
+    for q in lote["questoes"]:
+        enun = resolver_imagens(q["enunciado"])
 
         disc = get_disc(q.get("disciplina") or lote["disciplina"])
         questao = {
@@ -207,12 +241,16 @@ def main():
             "dificuldade": q.get("dificuldade", 3),
             "gabarito_certo": q.get("gabarito_certo"),
         }
+        if q.get("codigo"):
+            questao["codigo"] = q["codigo"]
+        if "liberada" in lote:          # lote pode entrar escondido (false) até conferência
+            questao["liberada"] = bool(lote["liberada"])
         criada = api("POST", "/rest/v1/questoes", body=questao,
                      extra_headers={"Prefer": "return=representation"})
         qid = criada[0]["id"]
 
         if q.get("alternativas"):
-            alts = [{"questao_id": qid, "letra": a[0], "texto": limpar_alt(a[1]),
+            alts = [{"questao_id": qid, "letra": a[0], "texto": limpar_alt(resolver_alt(a[1])),
                      "correta": bool(a[2]), "ordem": i}
                     for i, a in enumerate(q["alternativas"])]
             api("POST", "/rest/v1/questao_alternativas", body=alts)
