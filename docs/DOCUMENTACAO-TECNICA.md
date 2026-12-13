@@ -55,6 +55,16 @@ google-script/    enviar_emails.gs (cópia de referência)
 
 **Regra de camada:** página não chama o banco direto — chama um serviço.
 
+### 3.1 Superfícies públicas
+
+Fora a rota `/login`, há **uma** página pública: `public/analise-edital-tjsp.html`
+(arquivo estático, copiado para `dist/` pelo build; fica em
+`https://matheusprospero.com.br/analise-edital-tjsp.html`). É HTML puro, sem
+chamada ao Supabase: o `anon` não alcança nenhuma tabela, view ou função por
+causa dela. Conteúdo: comparação dos editais do TJ-SP (2023–2025) com a
+distribuição das questões por matéria e tema — só dado editorial agregado.
+Para retirar do ar, apague o arquivo e faça o deploy.
+
 ## 4. Os serviços, em uma linha cada
 
 | Serviço | Responde por |

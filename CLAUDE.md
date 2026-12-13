@@ -27,6 +27,7 @@ verdade sobre caminhos e fluxo; os dois de `docs/` explicam o sistema.
 | Superfície | Classificação | Por quê |
 |---|---|---|
 | a rota `/login` | **PÚBLICO** | é a porta |
+| `/analise-edital-tjsp.html` (arquivo estático em `public/`) | **PÚBLICO** | análise editorial agregada dos editais do TJ-SP 2023–2025 × provas; só conteúdo de editais oficiais e contagens, nenhum dado de aluno nem texto de questão. Decidido pelo professor em 13/12/2026 (para compartilhar com terceiros); não toca o banco e não dá `grant` ao `anon`. `noindex`. |
 
 **Todo o resto exige conta.** Dentro dela, o conteúdo é **RESTRITO** em duas
 camadas independentes: `questoes.liberada` decide o que existe para o aluno, e a
