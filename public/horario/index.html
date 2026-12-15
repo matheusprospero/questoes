@@ -10,8 +10,11 @@
 <title>Grade de Horário</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
-<!-- lê a planilha e exporta o Excel -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
+<!-- lê a planilha e exporta o Excel. ⚠️ Cópia FIXA servida do próprio site
+     (vendor/, ExcelJS 4.3.0, licença MIT ao lado), e não do CDN: esta página
+     roda na MESMA origem do aplicativo, onde fica a sessão do Supabase, e um
+     script de terceiro adulterado poderia lê-la. 🚫 Não volte ao CDN. -->
+<script src="vendor/exceljs-4.3.0.min.js"></script>
 <style>
 /* ═══════════════════════════════════════════════════════════════════════════
    O CABEÇALHO, copiado da `resumo-atribuicao.html`.

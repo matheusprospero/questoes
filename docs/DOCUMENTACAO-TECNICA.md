@@ -64,7 +64,7 @@ Horário do MAPA** (SME Ribeirão Preto), sem o GPR e sem o banco da rede:
 | arquivo | o quê |
 |---|---|
 | `horario-regra.js`, `-viabilidade.js`, `-solver.js`, `-auditoria.js`, `-worker.js` | o MOTOR — cópia **sem edição** dos do MAPA. Correção nele é feita lá e copiada para cá |
-| `horario-planilha.js` | a planilha (xlsx via ExcelJS do CDN, ou csv) → a lista de aulas do motor; o modelo para baixar |
+| `horario-planilha.js` | a planilha (xlsx via ExcelJS — cópia fixa em `vendor/`, nunca do CDN: a página roda na origem da sessão — ou csv) → a lista de aulas do motor; o modelo para baixar |
 | `horario-escola.js` | a tela, derivada da do MAPA sem o banco: tudo no navegador |
 | `horario-envio.js` | o quadro "Planilha da escola" |
 | `index.html` | a página, aberta numa moldura da mesma origem (fora dela não monta nada) |

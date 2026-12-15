@@ -127,7 +127,10 @@ async function principal() {
   const nav = await chromium.launch();
   const ctx = await nav.newContext({ acceptDownloads: true, viewport: { width: 1440, height: 1000 } });
   const erros = [];
-  await ctx.route(/cdnjs\.cloudflare\.com\/.*exceljs/, r => r.fulfill({ contentType: 'text/javascript', body: libExcel }));
+  /* o ExcelJS vem do próprio site (vendor/); se a página voltar ao CDN, o
+   * ensaio quebra aqui, de propósito */
+  await ctx.route(/cdnjs\.cloudflare\.com/, r => r.abort());
+  void libExcel;
   await ctx.route(/cdn\.jsdelivr\.net/, r => r.fulfill({ contentType: 'text/css', body: '' }));
   const pg = await ctx.newPage();
   pg.on('pageerror', e => erros.push(String(e.message)));
