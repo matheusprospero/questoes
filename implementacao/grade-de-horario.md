@@ -109,10 +109,16 @@ nomes de escolas da rede) e **código morto** de partes que nunca rodam aqui
 - **Publicar** (os quatro passos acima).
 - **Ver a tela logada** dentro do React (altura da moldura, menu da conta de
   escola, redirecionamento de `/` para `/horario`).
-- **A conta de escola não edita o próprio nome** no Perfil: a policy
-  `perfil_proprio_update` exige `papel = 'aluno'` (é ela que impede o aluno de
-  se promover). O professor edita por ela. Mudar isso exige uma policy que
-  compare o papel antigo com o novo (trigger), e não só afrouxar o `check`.
+- ~~A conta de escola não edita o próprio nome~~ — resolvido em 2026-12-15 por
+  `perfil_escola_nome.sql` (trigger `trg_perfis_papel` compara papel antigo e
+  novo; a policy passa a exigir só `id = auth.uid()` ou admin). Testado num
+  Postgres local (5 casos: escola e aluno editam o nome; escola→admin e
+  aluno→escola são recusados; admin muda papel). **Não rodado** no Supabase —
+  rodar DEPOIS de `papel_escola.sql`. Ver a conta de escola salvando o nome em
+  produção ainda está por fazer.
+- ⚠️ Achado, **não corrigido**: com a policy atual (antes e depois deste
+  script) o aluno pode alterar a própria coluna `assinante` — o check só
+  vigiava `papel`. Estender o trigger a `assinante` fecha isso.
 - **Tudo no navegador**: a escola que troca de computador perde as versões e
   a disponibilidade. Levar ao Supabase exige tabelas com RLS por conta (grade,
   versões, disponibilidade) — foi deixado para depois, por decisão do dono.

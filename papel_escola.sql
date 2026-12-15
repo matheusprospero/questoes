@@ -7,9 +7,9 @@
 -- ⚠️ A grade NÃO usa o banco: a planilha, a grade, as versões e a
 -- disponibilidade ficam no navegador da escola. Este script só deixa o
 -- perfil ter o papel 'escola'; não cria tabela nenhuma.
--- ⚠️ A policy perfil_proprio_update continua exigindo papel = 'aluno' para
--- a pessoa editar o próprio perfil: ninguém se promove a escola sozinho, e a
--- conta de escola tem o nome editado pelo professor.
+-- ⚠️ Esta policy perfil_proprio_update (papel = 'aluno') impede a escola de
+-- editar o próprio nome; perfil_escola_nome.sql, rodado depois, troca essa
+-- guarda por um trigger e libera o nome.
 -- ⚠️ As funções de e-mail automático filtram papel = 'aluno': a escola não
 -- recebe boas-vindas nem lembrete de meta de estudo.
 -- Pode rodar de novo.

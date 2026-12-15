@@ -77,8 +77,11 @@ dado no banco é o papel `escola` em `perfis` (`papel_escola.sql`).
 como todo o `dist`; não há dado neles. Aberta fora da moldura, a página avisa e
 não monta nada — conforto, não segurança: o repositório é público.
 ⚠️ A conta `escola` vê só `/horario` e `/perfil` (o `AppLayout` redireciona o
-resto) e não edita o próprio perfil (a policy `perfil_proprio_update` exige
-`papel = 'aluno'` — é ela que impede alguém de se promover).
+resto) e edita o próprio nome em `/perfil`. Quem impede alguém de se promover
+é o trigger `trg_perfis_papel` (`perfil_escola_nome.sql`): só o admin altera
+`papel` (compara o antigo com o novo; sem JWT — SQL Editor, service_role — não
+bloqueia). A policy `perfil_proprio_update` só exige `id = auth.uid()` ou admin.
+Sem esse script rodado, a conta de escola não consegue salvar o nome.
 
 `EXCELJS=<pasta do pacote exceljs@4.3.0> node tools/testar-horario.cjs` —
 a leitura da planilha sem navegador e a ferramenta num Chromium, dentro da
@@ -173,6 +176,7 @@ turmas.sql → turmas_conteudo.sql → venda_acesso.sql
            → matricula_periodo.sql → matricula_manual.sql
 pagamento_config.sql   (depois de venda_acesso.sql)
 papel_escola.sql       (independente; antes de publicar a Grade de Horário)
+  → perfil_escola_nome.sql  (depois de papel_escola.sql; troca a guarda do papel por trigger)
 ```
 
 ⚠️ **O SQL Editor do Supabase envolve o script inteiro numa transação.** Um erro

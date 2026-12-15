@@ -194,7 +194,8 @@ Se os e-mails pararem, o lugar de olhar é ele, não o site.
 ## 14. Grade de Horário (escolas particulares)
 
 Uma conta marcada como **escola** (em Alunos → "Tornar escola") entra e vê só
-a **Grade de Horário**. O professor também a vê, no menu de gestão.
+a **Grade de Horário**. O professor também a vê, no menu de gestão. A escola
+edita o próprio nome em **Perfil**; o papel da conta só o professor muda.
 
 1. **Baixar o modelo** e preencher a aba **Aulas**: uma linha por aula da
    turma — Turma, Turno (Manhã, Tarde ou Noite), Segmento, Disciplina,
