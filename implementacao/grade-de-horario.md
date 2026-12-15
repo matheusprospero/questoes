@@ -110,15 +110,18 @@ nomes de escolas da rede) e **código morto** de partes que nunca rodam aqui
 - **Ver a tela logada** dentro do React (altura da moldura, menu da conta de
   escola, redirecionamento de `/` para `/horario`).
 - ~~A conta de escola não edita o próprio nome~~ — resolvido em 2026-12-15 por
-  `perfil_escola_nome.sql` (trigger `trg_perfis_papel` compara papel antigo e
-  novo; a policy passa a exigir só `id = auth.uid()` ou admin). Testado num
-  Postgres local (5 casos: escola e aluno editam o nome; escola→admin e
-  aluno→escola são recusados; admin muda papel). **Não rodado** no Supabase —
+  `perfil_escola_nome.sql` (trigger `trg_perfis_so_nome` recusa mudança fora de
+  `nome` se não for admin; a policy passa a exigir só `id = auth.uid()` ou
+  admin). Testado num Postgres local (8 casos: escola e aluno editam o nome;
+  papel, assinante, email e nome+assinante juntos são recusados; admin muda
+  papel/assinante; sem JWT passa; script roda duas vezes). **Não rodado** no
+  Supabase —
   rodar DEPOIS de `papel_escola.sql`. Ver a conta de escola salvando o nome em
   produção ainda está por fazer.
-- ⚠️ Achado, **não corrigido**: com a policy atual (antes e depois deste
-  script) o aluno pode alterar a própria coluna `assinante` — o check só
-  vigiava `papel`. Estender o trigger a `assinante` fecha isso.
+- Achado e **corrigido no mesmo script**: antes, o aluno podia alterar a própria
+  coluna `assinante` (e `email`) pela API — o check só vigiava `papel`. Por
+  isso o trigger é por linha inteira, não por coluna: o revoke/grant por coluna
+  quebraria as telas do professor (Alunos), que também são `authenticated`.
 - **Tudo no navegador**: a escola que troca de computador perde as versões e
   a disponibilidade. Levar ao Supabase exige tabelas com RLS por conta (grade,
   versões, disponibilidade) — foi deixado para depois, por decisão do dono.

@@ -9,7 +9,7 @@
 -- perfil ter o papel 'escola'; não cria tabela nenhuma.
 -- ⚠️ Esta policy perfil_proprio_update (papel = 'aluno') impede a escola de
 -- editar o próprio nome; perfil_escola_nome.sql, rodado depois, troca essa
--- guarda por um trigger e libera o nome.
+-- guarda por um trigger que limita o perfil ao nome e libera a escola.
 -- ⚠️ As funções de e-mail automático filtram papel = 'aluno': a escola não
 -- recebe boas-vindas nem lembrete de meta de estudo.
 -- Pode rodar de novo.

@@ -78,9 +78,11 @@ como todo o `dist`; não há dado neles. Aberta fora da moldura, a página avisa
 não monta nada — conforto, não segurança: o repositório é público.
 ⚠️ A conta `escola` vê só `/horario` e `/perfil` (o `AppLayout` redireciona o
 resto) e edita o próprio nome em `/perfil`. Quem impede alguém de se promover
-é o trigger `trg_perfis_papel` (`perfil_escola_nome.sql`): só o admin altera
-`papel` (compara o antigo com o novo; sem JWT — SQL Editor, service_role — não
-bloqueia). A policy `perfil_proprio_update` só exige `id = auth.uid()` ou admin.
+é o trigger `trg_perfis_so_nome` (`perfil_escola_nome.sql`): quem não é admin
+só altera `nome` — qualquer outra coluna (`papel`, `assinante`, `email`…) é
+recusada, comparando a linha inteira (coluna nova já nasce protegida). Sem JWT
+(SQL Editor, service_role, trigger do auth) não bloqueia. A policy
+`perfil_proprio_update` só exige `id = auth.uid()` ou admin.
 Sem esse script rodado, a conta de escola não consegue salvar o nome.
 
 `EXCELJS=<pasta do pacote exceljs@4.3.0> node tools/testar-horario.cjs` —
@@ -176,7 +178,7 @@ turmas.sql → turmas_conteudo.sql → venda_acesso.sql
            → matricula_periodo.sql → matricula_manual.sql
 pagamento_config.sql   (depois de venda_acesso.sql)
 papel_escola.sql       (independente; antes de publicar a Grade de Horário)
-  → perfil_escola_nome.sql  (depois de papel_escola.sql; troca a guarda do papel por trigger)
+  → perfil_escola_nome.sql  (depois de papel_escola.sql; troca a guarda do papel por trigger que limita o perfil ao nome)
 ```
 
 ⚠️ **O SQL Editor do Supabase envolve o script inteiro numa transação.** Um erro
