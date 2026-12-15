@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { listarAlunos, definirAssinante, definirPapel } from '../../services/alunos'
-import { Users, Copy, Download, Search, Star, School } from 'lucide-react'
+import { listarAlunos, definirAssinante } from '../../services/alunos'
+import { Users, Copy, Download, Search, Star } from 'lucide-react'
 import toast from 'react-hot-toast'
 import styles from './Alunos.module.css'
 
@@ -21,19 +21,6 @@ export default function Alunos() {
       toast.success(assinante ? 'Assinante liberado — já vê os vídeos.' : 'Assinatura retirada.')
     },
     onError: (err) => toast.error('Erro: ' + err.message),
-  })
-
-  // ⚠️ Conta de ESCOLA: escola particular que usa só a Grade de Horário. O
-  // professor marca aqui; a escola passa a ver só a grade no menu.
-  const papel = useMutation({
-    mutationFn: ({ id, papel }) => definirPapel(id, papel),
-    onSuccess: (_, { papel }) => {
-      queryClient.invalidateQueries({ queryKey: ['alunos'] })
-      toast.success(papel === 'escola' ? 'Conta marcada como escola — vê só a Grade de Horário.' : 'Conta voltou a ser de aluno.')
-    },
-    onError: (err) => toast.error(/check constraint|perfis_papel/.test(err.message)
-      ? 'O banco ainda não aceita o papel "escola": rode o papel_escola.sql no Supabase.'
-      : 'Erro: ' + err.message),
   })
 
   const alunos = perfis.filter(p => p.papel !== 'admin')
@@ -128,29 +115,12 @@ export default function Alunos() {
                   <td>{p.email ?? '—'}</td>
                   <td>
                     <span className={`${styles.badge} ${p.papel === 'admin' ? styles.badgeAdmin : ''}`}>
-                      {p.papel === 'admin' ? 'Professor' : p.papel === 'escola' ? 'Escola' : 'Aluno'}
+                      {p.papel === 'admin' ? 'Professor' : 'Aluno'}
                     </span>
-                    {p.papel !== 'admin' && (
-                      <button
-                        className={`${styles.assinanteBtn} ${p.papel === 'escola' ? styles.assinanteOn : ''}`}
-                        style={{ marginLeft: 6 }}
-                        onClick={() => {
-                          const novo = p.papel === 'escola' ? 'aluno' : 'escola'
-                          if (window.confirm(novo === 'escola'
-                            ? `Marcar ${p.nome || p.email} como ESCOLA? A conta passa a ver só a Grade de Horário.`
-                            : `Voltar ${p.nome || p.email} a ALUNO?`)) papel.mutate({ id: p.id, papel: novo })
-                        }}
-                        disabled={papel.isPending}
-                        title={p.papel === 'escola' ? 'Voltar a conta a aluno' : 'Marcar como escola (Grade de Horário)'}>
-                        <School size={13} /> {p.papel === 'escola' ? 'Escola' : 'Tornar escola'}
-                      </button>
-                    )}
                   </td>
                   <td>
                     {p.papel === 'admin' ? (
                       <span className={styles.assinanteFixo}>Acesso total</span>
-                    ) : p.papel === 'escola' ? (
-                      <span className={styles.assinanteFixo}>—</span>
                     ) : (
                       <button
                         className={`${styles.assinanteBtn} ${p.assinante ? styles.assinanteOn : ''}`}

@@ -36,7 +36,6 @@ import Perfil from './pages/perfil/Perfil'
 import PagamentoRetorno from './pages/pagamento/PagamentoRetorno'
 import PagamentosConfig from './pages/pagamentos/PagamentosConfig'
 import Vendas from './pages/vendas/Vendas'
-import GradeHorario from './pages/horario/GradeHorario'
 
 const base = import.meta.env.BASE_URL
 
@@ -74,7 +73,6 @@ const router = createBrowserRouter([
       { path: 'matriculas',          element: <RotaProtegida somenteAdmin><CentralMatriculas /></RotaProtegida> },
       { path: 'pagamentos',          element: <RotaProtegida somenteAdmin><PagamentosConfig /></RotaProtegida> },
       { path: 'vendas',              element: <RotaProtegida somenteAdmin><Vendas /></RotaProtegida> },
-      { path: 'horario',             element: <RotaProtegida escolaOuAdmin><GradeHorario /></RotaProtegida> },
       { path: 'turmas',              element: <MinhasTurmas /> },
       { path: 'turmas/:id',          element: <TurmaDetalhe /> },
       { path: 'alunos',              element: <RotaProtegida somenteAdmin><Alunos /></RotaProtegida> },

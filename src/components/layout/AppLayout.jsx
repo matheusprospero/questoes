@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../contexts/AuthContext'
 import { contarReportsAbertos } from '../../services/feedback'
@@ -9,8 +9,7 @@ import { temaAtual, definirTema } from '../../theme'
 import {
   HelpCircle, ClipboardList, Layers, Heart, Home,
   LogOut, Menu, X, BookOpen, BarChart2, Users, GraduationCap, Sparkles, Flag, Moon, Sun, BarChart3,
-  ClipboardCheck, CalendarDays, Route, FileText, LineChart, Mail, CreditCard, TrendingUp, GraduationCap as GradCap,
-  CalendarClock
+  ClipboardCheck, CalendarDays, Route, FileText, LineChart, Mail, CreditCard, TrendingUp, GraduationCap as GradCap
 } from 'lucide-react'
 import styles from './AppLayout.module.css'
 
@@ -61,9 +60,8 @@ function NavItem({ to, label, Icon, end, badge }) {
 }
 
 export default function AppLayout() {
-  const { usuario, perfil, isAdmin, isEscola, signOut } = useAuth()
+  const { usuario, perfil, isAdmin, signOut } = useAuth()
   const navigate = useNavigate()
-  const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [tema, setTema] = useState(temaAtual())
   function alternarTema() {
@@ -94,12 +92,6 @@ export default function AppLayout() {
     ? nome.split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase()
     : '?'
 
-  // ⚠️ A conta de ESCOLA usa só a Grade de Horário (e o perfil): as telas do
-  // aluno não são dela. Ir a outra rota a traz de volta para a grade.
-  if (isEscola && !['/horario', '/perfil'].includes(location.pathname)) {
-    return <Navigate to="/horario" replace />
-  }
-
   async function handleSignOut() {
     await signOut()
     navigate('/login')
@@ -119,14 +111,8 @@ export default function AppLayout() {
       </div>
 
       <nav className={styles.nav} aria-label="Navegação principal">
-        {isEscola && (
-          <div>
-            <div className={styles.navSection}>Escola</div>
-            <NavItem to="/horario" label="Grade de Horário" Icon={CalendarClock} />
-          </div>
-        )}
         {isAdmin && <div className={styles.navArea}>Área do aluno</div>}
-        {!isEscola && NAV_ITEMS.map(group => (
+        {NAV_ITEMS.map(group => (
           <div key={group.section}>
             <div className={styles.navSection}>{group.section}</div>
             {group.items.map(item => (
@@ -147,7 +133,6 @@ export default function AppLayout() {
             <NavItem to="/reports" label="Reportados" Icon={Flag} badge={reportsAbertos} />
             <NavItem to="/revisao" label="Revisão" Icon={ClipboardCheck} badge={pendentesRevisao} />
             <NavItem to="/alunos" label="Alunos" Icon={Users} />
-            <NavItem to="/horario" label="Grade de Horário" Icon={CalendarClock} />
           </div>
         )}
       </nav>
@@ -157,7 +142,7 @@ export default function AppLayout() {
           <div className={styles.avatar}>{iniciais}</div>
           <div className={styles.userInfo}>
             <div className={styles.userName}>{nome ?? 'Carregando...'}</div>
-            <div className={styles.userRole}>{isAdmin ? 'Professor' : isEscola ? 'Escola' : 'Aluno'}</div>
+            <div className={styles.userRole}>{isAdmin ? 'Professor' : 'Aluno'}</div>
           </div>
         </NavLink>
         <button

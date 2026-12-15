@@ -32,8 +32,8 @@ function LoadingScreen() {
  * Protege rotas que exigem autenticação.
  * somenteAdmin: restringe a rota ao professor (admin).
  */
-export default function RotaProtegida({ children, somenteAdmin = false, escolaOuAdmin = false }) {
-  const { autenticado, carregando, perfil, isAdmin, isEscola } = useAuth()
+export default function RotaProtegida({ children, somenteAdmin = false }) {
+  const { autenticado, carregando, perfil, isAdmin } = useAuth()
   const location = useLocation()
 
   if (carregando) return <LoadingScreen />
@@ -45,12 +45,6 @@ export default function RotaProtegida({ children, somenteAdmin = false, escolaOu
   // Aguarda o perfil carregar antes de decidir sobre rotas de admin
   if (somenteAdmin && !perfil) return <LoadingScreen />
   if (somenteAdmin && !isAdmin) {
-    return <Navigate to="/estudo" replace />
-  }
-
-  // Grade de Horário: só a conta de escola ou o professor (admin)
-  if (escolaOuAdmin && !perfil) return <LoadingScreen />
-  if (escolaOuAdmin && !isEscola && !isAdmin) {
     return <Navigate to="/estudo" replace />
   }
 

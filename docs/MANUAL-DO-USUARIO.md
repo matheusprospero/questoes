@@ -136,8 +136,7 @@ pendência.
 | **Engajamento** | quem está estudando e quem parou |
 | **Reportados** | questões que os alunos marcaram como erradas |
 | **Revisão** | a fila de conferência das questões |
-| **Alunos** | a base de alunos; aqui uma conta vira **escola** (botão "Tornar escola") |
-| **Grade de Horário** | a ferramenta das escolas particulares — ver §14 |
+| **Alunos** | a base de alunos |
 
 ## 10. Publicar uma questão
 
@@ -191,39 +190,7 @@ nos últimos 30 dias.
 ⚠️ **Quem envia de fato é um Google Apps Script**, disparado a cada 10 minutos.
 Se os e-mails pararem, o lugar de olhar é ele, não o site.
 
-## 14. Grade de Horário (escolas particulares)
-
-Uma conta marcada como **escola** (em Alunos → "Tornar escola") entra e vê só
-a **Grade de Horário**. O professor também a vê, no menu de gestão. A escola
-edita o próprio nome em **Perfil**; o papel da conta só o professor muda.
-
-1. **Baixar o modelo** e preencher a aba **Aulas**: uma linha por aula da
-   turma — Turma, Turno (Manhã, Tarde ou Noite), Segmento, Disciplina,
-   Professor, Aulas por semana e Regência ("Sim" para o professor polivalente
-   da turma). Na aba **Escola**, o nome da escola e o ano letivo.
-2. **Subir a planilha** (.xlsx ou .csv). A tela diz quantas turmas,
-   professores e aulas entraram, e lista **cada linha que ficou de fora**, com
-   o número dela e o motivo — e pergunta antes de montar sem elas.
-3. Marcar a **disponibilidade** dos professores (não pode / prefere não), se
-   houver.
-4. **Gerar grade**. Ao fim, a tela pergunta se grava como **versão**.
-5. Ajustar à mão: trocar aulas de lugar, **fixar** o que ficou bom e
-   **Reacomodar o resto**; **Outra possibilidade** gera outra grade.
-6. **Imprimir** ou **Exportar Excel** (turmas, quadro por dia e professores).
-
-⚠️ **Tudo fica no navegador de quem usa**: a planilha, a grade, as versões e a
-disponibilidade. Nada vai para o servidor. Em outro computador (ou depois de
-limpar o navegador), é preciso subir a planilha de novo — e as versões
-gravadas ficam só no computador onde foram gravadas.
-
-⚠️ **O professor é reconhecido pelo NOME.** "Ana Souza" e "ana  souza" são a
-mesma pessoa; "Ana S." é outra. Professor em branco é a aula **a atribuir**:
-ela ocupa o horário da turma, sem professor.
-
-⚠️ **A mesma turma nos dois turnos** (integral) vira duas grades, uma por
-turno: manhã e tarde são montadas juntas, dividindo os professores.
-
-## 15. Onde reclamar do quê
+## 14. Onde reclamar do quê
 
 | Assunto | Onde se resolve |
 |---|---|
@@ -231,7 +198,5 @@ turno: manhã e tarde são montadas juntas, dividindo os professores.
 | Aluno não vê uma aula | vínculo da aula com a turma, e o período da matrícula |
 | Questão com erro | Reportados — resolver e avisar o aluno |
 | Questão autoral não aparece | falta **liberada** |
-| Escola não vê a Grade de Horário | a conta não foi marcada como escola em Alunos (e o `papel_escola.sql` precisa ter rodado) |
-| Escola "perdeu" a grade | ela fica no navegador: outro computador ou navegador limpo começa vazio |
 | E-mails pararam | o Apps Script (seção 13) |
 | "Não mudou nada" depois de publicar | cache do navegador — aba anônima |
