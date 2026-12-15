@@ -131,10 +131,7 @@ table.ver-tab th{font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;c
 .hr-aba:disabled{opacity:.45;cursor:default;}
 .ver-selo{display:inline-block;font-size:.68rem;font-weight:700;border-radius:999px;padding:.05rem .5rem;margin-left:.3rem;}
 .ver-selo.tela{background:#e0f2fe;color:#075985;}
-.ver-selo.conf{background:#dcfce7;color:#166534;}
-.hr-semoutras[hidden]{display:none !important;}
-.hr-semoutras label{text-transform:none;letter-spacing:normal;font-size:.8rem;font-weight:600;color:#7c2d12;display:flex;gap:.35rem;align-items:center;cursor:pointer;}
-@media print{ .hr-vernova,#detVersoes,.hr-semoutras{display:none !important;} }
+@media print{ .hr-vernova,#detVersoes{display:none !important;} }
 .hr-bom{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:.6rem .9rem;margin-bottom:.7rem;font-size:.86rem;}
 table.hr-aud{border-collapse:collapse;font-size:.82rem;}
 table.hr-aud th,table.hr-aud td{border:1px solid #e3e8ef;padding:.2rem .7rem;}
@@ -228,22 +225,9 @@ td.hg-conflito{outline:2px dashed #b91c1c;outline-offset:-2px;}
 td.hg-conflito b{color:#9a2a2a;}
 td.hg-aviso{position:relative;outline:2px dashed #d97706;outline-offset:-2px;}
 td.hg-aviso b{color:#92400e;}
-.hr-avisug{border:2px solid #d97706;background:#fffbeb;}
-.hr-avisug h2{color:#92400e;}
-.hr-avisug p{margin:.3rem 0;font-size:.86rem;}
 .hr-ano{align-self:flex-end;}
 .hr-ano:empty{display:none;}
-.hr-choque{border:2px solid #b91c1c;background:#fef2f2;}
-.hr-choque h2{color:#991b1b;}
-.hr-choque p{margin:.3rem 0;font-size:.86rem;}
-.hr-choque-lista{margin:.3rem 0 .4rem;padding-left:1.1rem;font-size:.88rem;}
-.hr-choque-lista>li{margin-bottom:.45rem;}
-.hr-choque-lista ul{margin:.15rem 0;padding-left:1.1rem;}
-.hr-choque-ordem{display:block;color:#7f1d1d;font-size:.8rem;}
-.hr-choque-como{color:#475569;font-size:.8rem !important;}
-td.hg-choque{outline:2px dashed #b91c1c;outline-offset:-2px;background:#fee2e2 !important;}
-td.hg-choque b{color:#9a2a2a;}
-td.hg-ocup[data-p],td.hg-livre[data-p],td.hg-fora[data-p]{cursor:pointer;}
+td.hg-ocup[data-p],td.hg-livre[data-p]{cursor:pointer;}
 td.hg-pode{background:#ecfeff !important;}
 .hg-modo{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:.2rem 0 .5rem;font-size:.82rem;color:#334155;}
 .hg-modo-dica{color:#64748b;font-size:.78rem;flex-basis:100%;}
@@ -252,9 +236,6 @@ td.hg-pode{background:#ecfeff !important;}
 .hg-cab .hg-fixtudo:hover{background:#f1f5f9;}
 #paineis.modo-fixar td[data-t]{cursor:pointer;}
 #paineis.modo-disp .hg-prof td[data-p]{cursor:pointer;}
-td.hg-transito span{display:block;font-size:.54rem;font-weight:600;color:#64748b;font-style:italic;text-transform:lowercase;}
-td.hg-transito{background:repeating-linear-gradient(45deg,#f8fafc,#f8fafc 3px,#eef2f7 3px,#eef2f7 6px);}
-td.hg-sug span{display:block;font-size:.54rem;font-weight:600;color:#94a3b8;font-style:italic;}
 .rd-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:.84rem;}
 .rd-bar .form-select{width:auto;}
 .rd-resumo{font-size:.84rem;margin:.5rem 0;}
@@ -286,7 +267,6 @@ td.hg-d-evitar .hg-dtag{color:#92400e;}
 td.hg-d-proibido .hg-dtag{color:#b91c1c;}
 #paineis.modo-fixar td.hg-fixo{box-shadow:inset 0 0 0 2px #334155;}
 #paineis.modo-fixar td.hg-fixo::before{border-width:7px;}
-td.hg-choque span{display:block;font-size:.56rem;font-weight:700;color:#991b1b;}
 .hg-ajuda{font-size:.76rem;color:#44506a;margin:.1rem 0 .7rem;line-height:1.5;}
 .hg-edbarra{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;font-size:.82rem;
   background:#f0f9ff;border:1px solid #bae6fd;border-radius:9px;padding:.45rem .7rem;
@@ -335,21 +315,9 @@ table.dpg tr.recreio td,table.dpg tr.recreio th{border-top:2px solid #cbd5e1;}
    integral tem 2 horários, não 5): sem célula, para não convidar a marcar
    horário que não existe */
 table.dpg td.fora{background:repeating-linear-gradient(45deg,#f8fafc,#f8fafc 3px,#eef2f6 3px,#eef2f6 6px);}
-/* ───────────── o professor em OUTRA unidade (desde 2026-12-04) ─────────────
-   Cinza e com o nome da escola: não é horário livre e não é aula desta
-   escola. Na disponibilidade não é botão — quem libera é a outra unidade. */
-.hr-conf{font-size:.8rem;background:#f8fafc;border:1px solid #e3e8ef;border-radius:9px;
-  padding:.45rem .7rem;line-height:1.5;}
-.hr-conf .btn{margin-left:.3rem;}
 /* a posição que não existe no dia DESTA turma (a 6ª aula de terça e quinta
    da turma de PEB I de 28 aulas): hachurada e sem alvo */
 td.hg-semaula{background:repeating-linear-gradient(45deg,#f8fafc,#f8fafc 3px,#eef2f6 3px,#eef2f6 6px);}
-td.hg-fora{background:repeating-linear-gradient(45deg,#f1f5f9,#f1f5f9 4px,#e2e8f0 4px,#e2e8f0 8px);
-  color:#334155;line-height:1.15;overflow-wrap:break-word;hyphens:auto;}
-td.hg-fora span{display:block;font-size:.56rem;font-weight:600;}
-table.dpg td.ext{background:repeating-linear-gradient(45deg,#f1f5f9,#f1f5f9 3px,#e2e8f0 3px,#e2e8f0 6px);}
-.dpx{display:block;font-size:.52rem;font-weight:700;color:#334155;padding:.25rem .1rem;line-height:1.1;}
-.dp-item small.ox{display:block;font-weight:500;color:#64748b;font-size:.62rem;}
 /* ───────────── impressão: A4 PAISAGEM ─────────────
    ⚠️ A folha é o produto final enquanto a tela não salva a grade (§1), e a
    escola a arquiva. Por isso ela leva a identificação no topo, cada grade
@@ -357,7 +325,7 @@ table.dpg td.ext{background:repeating-linear-gradient(45deg,#f1f5f9,#f1f5f9 3px,
    longa precisa quebrar. */
 @media print{
   header.mg-header,.atrib-modos,.hr-controles,.hr-abas,.nao-imprime,
-  #painel,#prog,#detDisp,#detAjustes,#confBarra,#detRede{display:none !important;}
+  #painel,#prog,#detDisp,#detAjustes{display:none !important;}
   .hr-wrap{max-width:none;padding:0;}
   .hr-card{border:0;padding:0;margin:0 0 .4rem;background:transparent;}
   .hr-card h2{font-size:.9rem;}
@@ -481,12 +449,6 @@ body{background:#f4f6f9;}
           <i class="bi bi-stop-fill"></i> Parar
         </button>
       </div>
-      <div class="hr-f hr-semoutras" id="semOutrasWrap" hidden>
-        <label title="gera sem desviar dos horários que outras unidades confirmaram ou receberam como sugestão; os choques aparecem marcados na grade pronta">
-          <input type="checkbox" id="chkSemOutras">
-          Ignorar horários de outras unidades <span id="rotSemOutras" class="text-muted"></span>
-        </label>
-      </div>
     </div>
 
     <details id="detAjustes" class="mt-2">
@@ -548,7 +510,6 @@ body{background:#f4f6f9;}
       </summary>
       <div id="dispCorpo" class="mt-2"></div>
     </details>
-    <div id="confBarra" class="hr-conf mt-2" hidden></div>
     <div id="prog" class="hr-prog mt-2"></div>
     <!-- ⚠️ As VERSÕES da grade (desde 2026-12-12): ao fim de toda geração a
          tela pergunta se grava (#verNova); o histórico fica em #detVersoes.

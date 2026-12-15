@@ -38,212 +38,30 @@
           return p && Array.isArray(p.regs) ? p : null; } catch (e) { return null; }
   }
 
-  /* ═══════════════ o horário CONFIRMADO, no banco (desde 2026-12-04) ═══════════════
-   *
-   * Pedido da SME: quando uma escola confirma o horário, as aulas dela passam
-   * a ocupar a agenda de cada professor, e a outra escola que tem o mesmo
-   * professor abre a tela vendo esses horários bloqueados, com o nome da
-   * escola. Premissas aceitas por ela no mesmo dia:
-   *   1. só "Confirmar horário" publica — gerar, trocar e reacomodar não;
-   *   2. quem confirma primeiro ocupa; confirmar POR CIMA é permitido, e o
-   *      choque aparece marcado nas duas escolas, sem apagar grade nenhuma;
-   *   3. não há folga de deslocamento: sair na 3ª aula de uma e entrar na 4ª
-   *      da outra é permitido;
-   *   4. a outra escola vê "aula na unidade X", sem turma nem disciplina;
-   *   5. a identidade é o CÓDIGO do professor — dois códigos, duas pessoas.
-   *
-   * ⚠️ QUEM PODE CONFIRMAR, QUEM VÊ e O QUE É GRAVADO é decidido pelo banco
-   * (`horario_pode_confirmar`, `horario_confirmar`, `horario_confirmada`,
-   * `horario_ocupacao_outras`, `horario_retirar_confirmacao`, todas
-   * `SECURITY DEFINER` — script `db/horario-compartilhado.sql`, fora do
-   * repositório). A tela PERGUNTA pela mesma função que a gravação usa: não
-   * oferece o botão que o banco vai recusar.
-   * ⚠️ Sem as funções no banco (script não rodado), tudo volta a ser como
-   * antes — a grade fica só no navegador — e a tela DIZ isso. */
-  let BANCO = 'local';      // 'carregando' | 'ok' | 'sem-sql' | 'sem-ano' | 'erro'
-  let BANCO_ERRO = '';
-  let PODE_CONF = false;
-  let CONF = null;               // { confirmada_em, confirmada_por, slots, grade }
-  let OCUP_EXT = [];             // [{ codigo_professor, dia, faixa, aula, unidade, confirmada_em }]
-  /* ⚠️ A SUGESTÃO da rodada da Secretaria (desde 2026-12-05,
-   * `db/horario-sugestoes.sql`): a desta unidade (`SUG`), que a tela abre
-   * quando a escola ainda não confirmou nem mexeu, e a das OUTRAS unidades
-   * (`OCUP_SUG`), que vale como "prefere não" quando a escola gera de novo.
-   * Sem o script no banco, as duas ficam vazias e nada muda. */
-  let SUG = null;                // { slots, grade, rodada, gerada_em, gerada_por, resultado }
-  let OCUP_SUG = [];             // [{ codigo_professor, dia, faixa, aula, unidade, gerada_em }]
-  let SUG_SQL = true;            // as funções da sugestão existem no banco?
-  let CARGA_BANCO = null;        // a promessa da carga da unidade aberta
-
-  async function rpc() {
-    /* sem banco nesta plataforma: toda função "não existe", e a tela segue
-     * pelo caminho do navegador (o mesmo do MAPA sem os scripts SQL) */
-    const e = new Error('sem banco');
-    e.status = 404; e.codigo = 'PGRST202';
-    throw e;
-  }
-  /* função ausente no banco: o PostgREST responde 404 com PGRST202 */
-  const semSql = e => e && (e.codigo === 'PGRST202' || e.status === 404);
-
-  /* ── O ANO LETIVO da grade (pedido da SME em 2026-12-08) ──────────────
-   * A planilha guarda dois anos, e a grade de 2027 é OUTRA grade:
-   * outros professores, outras turmas. Por isso o ano vai em TODA chamada ao
-   * banco (`p_ano`) e em toda chave do navegador. Sem isso, confirmar o
-   * horário de 2027 apagaria o de 2026 da mesma escola, e o horário que uma
-   * escola confirmou em 2026 bloquearia o professor na grade de 2027 de
-   * outra — sem erro nenhum, porque as duas gravações são válidas.
-   *
-   * ⚠️ OS ANOS LIBERADOS PARA A GRADE (decisão da SME em 2026-12-14: "vamos
-   * deixar apenas 2027 disponível para uso"). A grade NÃO segue mais a
-   * escolha de ano das telas de Atribuição quando ela cai fora desta lista:
-   * com um ano só, ele é cravado, a tela mostra o selo e não o seletor, e a
-   * escolha das outras telas fica como estava (quem consulta 2026 na
-   * Atribuição continua em 2026 lá). Com mais de um ano liberado, volta o
-   * seletor compartilhado, só com os anos da lista.
-   * Ano novo para a grade é uma linha aqui. `MAPA_HORARIO_ANOS` existe para
-   * o ensaio exercitar dois anos; fora dele, ninguém o define. */
-  const MA = () => window.MapaAtribuicao;
+  /* ── O ANO da grade é o da planilha: a grade de 2027 é OUTRA grade (outros
+   * professores, outras turmas), por isso o ano entra em toda chave do
+   * navegador e as versões de um ano não aparecem no outro. */
   function anoDaTela() {
     const a = PLANILHA && Number(PLANILHA.ano);
     return Number.isInteger(a) && a > 2000 ? a : new Date().getFullYear();
   }
-  function anoVigente() { return anoDaTela(); }
-  /* o banco já sabe o ano? null = ainda não se sabe; false = falta rodar o
-   * horario-ano.sql (as funções antigas, sem p_ano, são do ano VIGENTE) */
-  let ANO_SQL = null;
-  async function rpcAno() { return rpc(); }
-  const semAnoSql = e => e && e.codigo === 'SEM_ANO';
 
-  /* As chaves do navegador levam o ano. ⚠️ Antes de 2026-12-08 elas não
-   * levavam, e o que ficou guardado era do ano vigente DE ENTÃO, 2026
-   * (`ANO_LEGADO`) — por isso só nele a leitura cai na chave antiga. Cravado,
-   * e não `anoVigente()`: em 1º de janeiro o vigente vira 2027, e a grade de
-   * 2026 guardada sem ano reapareceria como se fosse de 2027. Gravar apaga a antiga, senão ela voltaria
-   * no dia em que a nova fosse removida. */
+  /* As chaves do navegador levam o ano (e a unidade, quando há). */
   function chaveLocal(base, uni, ano) {
     const a = ano || anoDaTela();
     return 'questoes_' + (uni == null ? `${base}:${a}` : `${base}:${a}:${uni}`);
   }
-  const chaveLegada = (base, uni) => (uni == null ? base : `${base}:${uni}`);
-  const ANO_LEGADO = -1;   // sem chaves antigas nesta plataforma
   const LS = {
     get(base, uni) {
-      try {
-        const v = localStorage.getItem(chaveLocal(base, uni));
-        if (v != null || anoDaTela() !== ANO_LEGADO) return v;
-        return localStorage.getItem(chaveLegada(base, uni));
-      } catch (e) { return null; }
+      try { return localStorage.getItem(chaveLocal(base, uni)); } catch (e) { return null; }
     },
     set(base, uni, v) {
-      try {
-        localStorage.setItem(chaveLocal(base, uni), v);
-        if (anoDaTela() === ANO_LEGADO) localStorage.removeItem(chaveLegada(base, uni));
-      } catch (e) {}
+      try { localStorage.setItem(chaveLocal(base, uni), v); } catch (e) {}
     },
     del(base, uni) {
-      try {
-        localStorage.removeItem(chaveLocal(base, uni));
-        if (anoDaTela() === ANO_LEGADO) localStorage.removeItem(chaveLegada(base, uni));
-      } catch (e) {}
+      try { localStorage.removeItem(chaveLocal(base, uni)); } catch (e) {}
     }
   };
-
-  /* o nome da OUTRA escola, como o resto do MAPA o escreve */
-  const uniOficial = u => (window.MapaUnidades ? window.MapaUnidades.oficial(u) : u) || u;
-  /* curto, para caber na célula da grade: "José Delibo" em vez de
-   * "JOSE DELIBO, EMEF". O completo vai no balão. */
-  function uniCurta(u) {
-    const base = String(uniOficial(u)).split(',')[0];
-    const n = nomeLegivel(base);
-    return n.length <= 20 ? n : nomeCurto(base);
-  }
-
-  async function carregarDoBanco() {
-    BANCO = 'local'; BANCO_ERRO = ''; PODE_CONF = false; CONF = null; OCUP_EXT = [];
-    SUG = null; OCUP_SUG = []; SUG_SQL = false;
-    EXT_CACHE = null; SUG_CACHE = null; DESL_CACHE = null;
-  }
-
-  /* ⚠️ A ocupação externa vai ao Worker como (dia, faixa, aula) e o professor
-   * com o mesmo id da escola montada ('P' + código). Quem converte para o
-   * slot é o `horario-regra.js`, do outro lado, com a matriz de lá. */
-  /* ⚠️ O RECREIO DA OUTRA ESCOLA (decisão da SME em 2026-12-14: o recreio
-   * de qualquer uma das duas serve de trânsito). Vem do banco com a
-   * ocupação (`recreio_apos`, db/horario-recreio.sql); sem o script, ou de
-   * grade gravada antes dele, não vem — e aí vale só o recreio daqui. */
-  const recreioDe = o => {
-    const r = Number(o && o.recreio_apos);
-    return Number.isInteger(r) && r >= 1 ? r : undefined;
-  };
-
-  function ocupParaWorker() {
-    if (!OCUP_EXT.length) return null;
-    return OCUP_EXT.map(o => ({ prof: 'P' + o.codigo_professor, dia: o.dia, faixa: o.faixa,
-                                aula: o.aula, unidade: uniOficial(o.unidade),
-                                recreio: recreioDe(o) }));
-  }
-
-  /* a sugestão das outras unidades, no formato do Worker: só "prefere não" */
-  function ocupSugParaWorker() {
-    if (!OCUP_SUG.length) return null;
-    return OCUP_SUG.map(o => ({ prof: 'P' + o.codigo_professor, dia: o.dia, faixa: o.faixa,
-                                aula: o.aula, unidade: uniOficial(o.unidade),
-                                recreio: recreioDe(o) }));
-  }
-  /* { profId: Map(slot → unidade) } das SUGESTÕES das outras unidades */
-  let SUG_CACHE = null;
-  function sugMapa(m) {
-    if (!m) return {};
-    if (SUG_CACHE && SUG_CACHE.m === m) return SUG_CACHE.mapa;
-    const mapa = {};
-    for (const o of OCUP_SUG) {
-      const s = window.MapaHorario.horarioParaSlot(m, o);
-      if (s < 0) continue;
-      const id = 'P' + o.codigo_professor;
-      if (!mapa[id]) mapa[id] = new Map();
-      if (!mapa[id].has(s)) mapa[id].set(s, o.unidade);
-    }
-    SUG_CACHE = { m, mapa };
-    return mapa;
-  }
-
-  /* { profId: Map(slot → unidade) } na matriz que a TELA tem (dado puro).
-   * Guardado até a matriz ou a ocupação mudarem. */
-  let EXT_CACHE = null;
-  function extMapa(m) {
-    if (!m) return {};
-    if (EXT_CACHE && EXT_CACHE.m === m) return EXT_CACHE.mapa;
-    const mapa = {};
-    for (const o of OCUP_EXT) {
-      const s = window.MapaHorario.horarioParaSlot(m, o);
-      if (s < 0) continue;
-      const id = 'P' + o.codigo_professor;
-      if (!mapa[id]) mapa[id] = new Map();
-      if (!mapa[id].has(s)) mapa[id].set(s, o.unidade);
-    }
-    EXT_CACHE = { m, mapa };
-    return mapa;
-  }
-
-  /* o horário de cada professor DESTA grade, no formato que o banco guarda:
-   * código, dia, faixa e aula — nunca o slot, que só vale nesta escola */
-  function ocupacaoDaGrade(R) {
-    const out = [], visto = new Set(), m = R.matriz;
-    for (let t = 0; t < R.turmas.length; t++) for (let s = 0; s < m.slots; s++) {
-      const a = R.grade[t * m.slots + s];
-      if (a < 0) continue;
-      const pi = R.aulaProf[a];
-      if (pi < 0) continue;
-      const c = String(R.professores[pi].id).replace(/\D/g, '');
-      if (!c) continue;
-      const h = window.MapaHorario.slotParaHorario(m, s);
-      const k = c + '|' + h.dia + '|' + h.faixa + '|' + h.aula;
-      if (visto.has(k)) continue;
-      visto.add(k);
-      out.push({ c, d: h.dia, f: h.faixa, a: h.aula });
-    }
-    return out;
-  }
 
   /* ⚠️ A GRADE GUARDADA FORA DESTA SESSÃO vai pelo SENTIDO de cada célula —
    * turma, horário, disciplina e professor —, nunca pelo índice da aula: o
@@ -257,9 +75,8 @@
       const pi = R.aulaProf[a];
       celulas.push([R.turmas[t].id, s, R.aulas[a].disciplina, pi >= 0 ? R.professores[pi].id : null]);
     }
-    /* `r`: depois de qual aula fica o recreio desta escola. As OUTRAS
-     * escolas o leem com a ocupação (o recreio de qualquer uma das duas é
-     * trânsito) — vai DENTRO da grade, que o banco guarda como veio. */
+    /* `r`: depois de qual aula fica o recreio desta escola — vai DENTRO da
+     * grade, que o navegador guarda como veio. */
     return { v: 1, r: m.recreioApos, celulas };
   }
   const chaveSem = sem => JSON.stringify(((sem && sem.celulas) || []).slice()
@@ -271,272 +88,6 @@
       + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   };
 
-  /* "Salvador Marturano, EMEF" → "Salvador Marturano": o nome inteiro, sem
-   * cortar, para as frases (a célula usa `uniCurta`) */
-  const uniLegivel = u => nomeLegivel(String(uniOficial(u)).split(',')[0]);
-  const DA_FAIXA = { M: 'da manhã', J: 'do intermediário', T: 'da tarde', N: 'da noite', I: 'do integral' };
-  function horarioPorExtenso(m, h) {
-    const d = m.dias[h.dia];
-    const dn = (DIA_NOME[d] || d || '').toLowerCase();
-    return `${dn}${d !== 'SAB' && d !== 'DOM' ? '-feira' : ''}, ${h.aula}ª aula ${DA_FAIXA[h.faixa] || ''}`.trim();
-  }
-  /* quando a OUTRA unidade confirmou o horário dela */
-  function confirmadaEmOutra(codigo, unidadeOficial) {
-    let quando = '';
-    for (const o of OCUP_EXT)
-      if (o.codigo_professor === codigo && uniOficial(o.unidade) === unidadeOficial
-          && o.confirmada_em > quando) quando = o.confirmada_em;
-    return quando;
-  }
-
-  /* ⚠️ OS CHOQUES COM OUTRA UNIDADE, POR EXTENSO (relato da SME em
-   * 2026-12-04): a escola que confirmou primeiro via só "o horário de 1
-   * professor mudou em outra unidade", e a que confirmou por cima via a
-   * célula acesa — nenhuma das duas dizia QUEM, ONDE e QUANDO. Isto é lido
-   * da conferência (`auditoria.onde`, que traz o professor e a unidade), 🚫
-   * nunca recontado aqui: duas réguas divergem na primeira correção.
-   * Agrupado por professor × unidade, um item por horário. */
-  /* "fora da disponibilidade" é só o que a ESCOLA marcou: a aula em outra
-   * unidade, o trânsito e a volta à mesma unidade também são horários
-   * proibidos (e estão dentro do número da auditoria), mas cada um tem a
-   * sua linha, porque a ação para resolver é outra */
-  function dispSoDe(au) {
-    return au.foraDaDisponibilidade - (au.emOutraEscola || 0) - (au.emTransito || 0) - (au.voltaOutra || 0);
-  }
-  function deslocDe(au) {
-    return (au.emTransito || 0) + (au.voltaOutra || 0) + (au.vaiEVolta || 0);
-  }
-  function temFora() { return OCUP_EXT.length > 0 || OCUP_SUG.length > 0; }
-
-  /* { profId: Map(slot → {tipo, unidade, duro}) } — o trânsito e a volta à
-   * mesma unidade, pela MESMA conta do solver (`calcularDeslocamento`, em
-   * `horario-regra.js`), sobre a matriz que a tela tem. É o que a grade do
-   * professor e o painel de disponibilidade desenham. */
-  let DESL_CACHE = null;
-  function deslMapa(m) {
-    if (!m || !window.MapaHorario.calcularDeslocamento) return {};
-    if (DESL_CACHE && DESL_CACHE.m === m) return DESL_CACHE.mapa;
-    const lista = [].concat((ocupParaWorker() || []).map(o => Object.assign(o, { duro: true })),
-                            (ocupSugParaWorker() || []).map(o => Object.assign(o, { duro: false })));
-    const mapa = {};
-    for (const [id, R] of window.MapaHorario.calcularDeslocamento(m, lista)) mapa[id] = R.marcas;
-    DESL_CACHE = { m, mapa };
-    return mapa;
-  }
-
-  function rotDesl(x) {
-    const u = uniOficial(x.unidade);
-    return (x.tipo === 'transito'
-      ? 'aula de trânsito: o professor dá aula na unidade ' + u + ' no horário vizinho'
-      : 'entre duas aulas do professor na unidade ' + u + ': vir para cá seria ir e voltar')
-      + (x.duro ? '' : ' (sugestão, ainda não confirmada)');
-  }
-
-  function choquesExternos(R, marcas) {
-    if (!R || !R.auditoria) return [];
-    const m = R.matriz, grupos = new Map(), visto = new Set();
-    for (const o of marcas || R.auditoria.onde || []) {
-      if (!o.unidade || o.prof == null) continue;
-      const k = o.prof + '|' + o.slot + '|' + o.turma;
-      if (visto.has(k)) continue;
-      visto.add(k);
-      const p = R.professores[o.prof] || {};
-      const tipo = o.tipo === 'volta' ? 'vaiVolta' : (o.tipo || 'choque');
-      const g = o.prof + '|' + o.unidade + '|' + tipo;
-      if (!grupos.has(g)) grupos.set(g, { profId: p.id, nome: nomeLegivel(p.nome || p.id),
-        unidade: o.unidade, tipo, horarios: [] });
-      const a = R.grade[o.turma * m.slots + o.slot];
-      grupos.get(g).horarios.push({ slot: o.slot,
-        quando: horarioPorExtenso(m, window.MapaHorario.slotParaHorario(m, o.slot)),
-        turma: R.turmas[o.turma] ? R.turmas[o.turma].id : '',
-        disc: a >= 0 ? R.aulas[a].disciplina : '' });
-    }
-    const lista = [...grupos.values()];
-    for (const g of lista) g.horarios.sort((x, y) => x.slot - y.slot);
-    /* o choque (o mesmo horário nas duas) antes do deslocamento */
-    const ord = { choque: 0, transito: 1, vaiVolta: 2, sugestao: 0, transitoSug: 1, voltaSug: 2 };
-    return lista.sort((x, y) => (ord[x.tipo] - ord[y.tipo]) || x.nome.localeCompare(y.nome, 'pt-BR'));
-  }
-
-  function blocoChoques(R) {
-    const lista = choquesExternos(R);
-    if (!lista.length) return '';
-    const conta = f => lista.filter(f).reduce((t, g) => t + g.horarios.length, 0);
-    const nC = conta(g => g.tipo === 'choque'), nD = conta(g => g.tipo !== 'choque');
-    const plural = k => `${k} aula${k > 1 ? 's' : ''}`;
-    const titulo = nC
-      ? `Choque com outra unidade — ${plural(nC)}` + (nD ? ` · ${nD} sem trânsito ou com vai e volta` : '')
-      : `Deslocamento entre unidades — ${plural(nD)} sem trânsito ou com vai e volta`;
-    const itens = lista.map(g => {
-      const cod = String(g.profId || '').replace(/\D/g, '');
-      const quando = confirmadaEmOutra(cod, g.unidade);
-      let ordem = '';
-      if (quando && CONF && CONF.confirmada_em)
-        ordem = quando > CONF.confirmada_em
-          ? `A ${esc(uniLegivel(g.unidade))} confirmou o horário dela em ${esc(dataHora(quando))}, `
-            + `<b>depois</b> desta unidade (${esc(dataHora(CONF.confirmada_em))}), por cima deste horário.`
-          : `A ${esc(uniLegivel(g.unidade))} já tinha confirmado em ${esc(dataHora(quando))}, `
-            + `<b>antes</b> desta unidade.`;
-      else if (quando) ordem = `A ${esc(uniLegivel(g.unidade))} confirmou o horário dela em ${esc(dataHora(quando))}.`;
-      const uni = `<b>${esc(uniLegivel(g.unidade))}</b>`;
-      const frase = g.tipo === 'transito'
-        ? `tem aula na ${uni} no horário vizinho, sem aula de trânsito (nem recreio) entre as duas escolas:`
-        : g.tipo === 'vaiVolta'
-        ? `iria à ${uni} e voltaria no mesmo dia (vai e volta) por causa destas aulas daqui:`
-        : `tem aula na ${uni} ` + (g.horarios.length > 1 ? 'nestes horários, em que aqui ele também está:' : 'no mesmo horário em que aqui ele está:');
-      return `<li><b>${esc(g.nome)}</b> ${frase}`
-        + '<ul>' + g.horarios.map(h => `<li>${esc(h.quando)} — aqui na turma <b>${esc(h.turma)}</b>`
-          + (h.disc ? ` (${esc(h.disc)})` : '') + '</li>').join('') + '</ul>'
-        + (ordem ? `<span class="hr-choque-ordem">${ordem}</span>` : '') + '</li>';
-    }).join('');
-    return `<div class="hr-card hr-choque" id="blocoChoques"><h2><i class="bi bi-exclamation-octagon-fill"></i> `
-      + `${titulo}</h2>`
-      + '<p>O professor não pode estar nas duas escolas ao mesmo tempo, precisa de uma aula de trânsito entre '
-      + 'elas (o recreio e o almoço também servem) e não pode ir a outra escola e voltar no mesmo dia: '
-      + 'uma das duas grades precisa mudar.</p>'
-      + `<ul class="hr-choque-lista">${itens}</ul>`
-      + '<p class="hr-choque-como">Para resolver aqui, troque a aula de lugar (clique na aula e depois no '
-      + 'destino) ou use <b>Reacomodar o resto</b>, e confirme o horário de novo. Ou combine com a outra '
-      + 'unidade para ela mudar o horário dela.</p></div>';
-  }
-
-  /* ⚠️ O AVISO contra horário só SUGERIDO para outra unidade, por extenso
-   * (relato da SME em 2026-12-13: a rodada da Secretaria marcou a unidade
-   * "com problema" e, aberta a unidade, ela não achava o conflito). Na
-   * rodada a sugestão das unidades anteriores é restrição DURA; aqui, a
-   * sugestão das outras é só "prefere não" — então o mesmo problema aparece
-   * como aviso, em âmbar, e este bloco diz onde. */
-  function blocoAvisosSugestao(R) {
-    const lista = choquesExternos(R, (R && R.auditoria && R.auditoria.avisos) || []);
-    if (!lista.length) return '';
-    const n = lista.reduce((t, g) => t + g.horarios.length, 0);
-    const itens = lista.map(g => {
-      const uni = `<b>${esc(uniLegivel(g.unidade))}</b>`;
-      const frase = g.tipo === 'transitoSug'
-        ? `foi sugerido na ${uni} no horário vizinho, sem aula de trânsito entre as duas escolas:`
-        : g.tipo === 'voltaSug'
-        ? `iria à ${uni} (sugerida) e voltaria no mesmo dia por causa destas aulas daqui:`
-        : `foi sugerido na ${uni} ` + (g.horarios.length > 1 ? 'nestes horários, em que aqui ele também está:'
-          : 'no mesmo horário em que aqui ele está:');
-      return `<li><b>${esc(g.nome)}</b> ${frase}`
-        + '<ul>' + g.horarios.map(h => `<li>${esc(h.quando)} — aqui na turma <b>${esc(h.turma)}</b>`
-          + (h.disc ? ` (${esc(h.disc)})` : '') + '</li>').join('') + '</ul></li>';
-    }).join('');
-    return `<div class="hr-card hr-avisug" id="blocoAvisosSug"><h2><i class="bi bi-exclamation-triangle-fill"></i> `
-      + `Horário sugerido para outra unidade — ${n} aula${n > 1 ? 's' : ''}</h2>`
-      + '<p>Estas aulas caem em horário que a <b>sugestão da Secretaria</b> deu ao mesmo professor em outra '
-      + 'unidade (ou sem aula de trânsito até ela). Na rodada da Secretaria isso conta como problema; aqui '
-      + 'é aviso, porque a sugestão da outra unidade ainda não foi confirmada. As aulas estão marcadas '
-      + '<b>em amarelo</b> na grade.</p>'
-      + `<ul class="hr-choque-lista">${itens}</ul>`
-      + '<p class="hr-choque-como">Para resolver aqui, troque a aula de lugar ou use <b>Reacomodar o resto</b>. '
-      + 'Se a outra unidade confirmar primeiro, o horário dela vira fato e passa a valer como bloqueio.</p></div>';
-  }
-
-  /* quem desta grade tem horário confirmado em outra unidade, POR NOME.
-   * ⚠️ A conta é por CÓDIGO (premissa: dois códigos são duas pessoas), e o
-   * nome é o que tira a dúvida de "por que 2?" — a mesma pessoa com dois
-   * códigos funcionais aparece uma vez, dizendo isso. Código da base que não
-   * está NESTA grade (o titular fora da sala) não entra: ele não dá aula aqui. */
-  function compartilhados() {
-    const meus = new Map(((ESC && ESC.lista) || []).map(x => [x.id, x]));
-    const porNome = new Map();
-    for (const o of OCUP_EXT) {
-      const x = meus.get('P' + o.codigo_professor);
-      if (!x) continue;
-      const nome = nomeLegivel(x.nome || x.id);
-      if (!porNome.has(nome)) porNome.set(nome, { nome, codigos: new Set(), unidades: new Set(), horarios: new Set() });
-      const g = porNome.get(nome);
-      g.codigos.add(o.codigo_professor);
-      g.unidades.add(uniLegivel(o.unidade));
-      g.horarios.add(o.codigo_professor + '|' + o.unidade + '|' + o.dia + '|' + o.faixa + '|' + o.aula);
-    }
-    return [...porNome.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  }
-
-  /* A barra que diz o estado do horário no banco, e onde mora o botão. */
-  function confBarra() {
-    /* não há confirmação nem outras unidades nesta plataforma */
-    const b = $('#confBarra');
-    if (b) b.hidden = true;
-  }
-
-  async function confirmarHorario(uni) {
-    if (!ATUAL || !PODE_CONF) return;
-    const bc = $('#btnConfirmar');
-    if (bc) bc.disabled = true;
-    prog('<i class="bi bi-hourglass-split"></i> conferindo com o que as outras unidades já confirmaram…');
-    /* ⚠️ A ocupação é RELIDA antes de confirmar e a grade é conferida contra
-     * ela: outra unidade pode ter confirmado desde que esta tela abriu, e
-     * confirmar sem olhar seria publicar um choque sem saber. */
-    await carregarDoBanco(uni);
-    if (BANCO !== 'ok') { prog(''); return; }
-    await edConferirAgora();
-    const au = ATUAL.auditoria || {};
-    const duro = (au.conflitos || 0) + (au.foraDaDisponibilidade || 0)
-      + (au.triplaIndevida || 0) + (au.tresNoDia || 0) + (au.vaiEVolta || 0);
-    if (duro) {
-      /* ⚠️ Confirmar POR CIMA é permitido (premissa 2): o choque fica marcado
-       * nas duas escolas e ninguém perde a grade. Mas a pessoa tem de saber
-       * que está fazendo isso. */
-      const txt = `A grade tem ${duro} problema(s)`
-        + (au.emOutraEscola ? `, ${au.emOutraEscola} deles com aula do professor em outra unidade` : '')
-        + (deslocDe(au) ? `, ${deslocDe(au)} de deslocamento entre unidades (trânsito ou vai e volta)` : '')
-        + '. Confirmar mesmo assim? As outras unidades verão estes horários ocupados, '
-        + 'e os choques aparecerão marcados nas duas.';
-      if (!window.confirm(txt)) { prog('confirmação cancelada.'); confBarra(); return; }
-    }
-    try {
-      const r = await rpcAno('horario_confirmar', {
-        p_unidade: uni, p_slots: ATUAL.matriz.slots,
-        p_grade: semDaGrade(ATUAL), p_ocupacao: ocupacaoDaGrade(ATUAL)
-      });
-      const x = Array.isArray(r) ? r[0] : r;
-      CONF = { confirmada_em: x && x.confirmada_em, confirmada_por: x && x.confirmada_por,
-               slots: ATUAL.matriz.slots, grade: semDaGrade(ATUAL) };
-      prog(`<span class="bom"><i class="bi bi-check-circle-fill"></i> horário de ${anoDaTela()} confirmado</span>`
-        + ` · ${x && x.horarios != null ? x.horarios : ''} horário(s) de professor publicados`);
-      /* ⚠️ o que foi confirmado entra no HISTÓRICO, se ainda não estiver lá:
-       * confirmar de novo depois substitui a confirmada, e sem isto a de
-       * antes se perderia. Falhar aqui não desfaz a confirmação. */
-      if (PENDENTE) { PENDENTE = null; verPendenteDesenhar(); }
-      if (podeGravarVersao() && VER.onde !== 'carregando' && !VER.lista.some(v => v.chave === chaveAtual())) {
-        const d = new Date();
-        let nome = `Confirmado em ${d.toLocaleDateString('pt-BR')} às `
-          + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        if (VER.lista.some(v => String(v.nome).toLowerCase() === nome.toLowerCase())) nome += ' (' + d.getSeconds() + 's)';
-        verSalvar(nome).then(v => prog(`<span class="bom"><i class="bi bi-check-circle-fill"></i> horário de ${anoDaTela()} `
-          + `confirmado</span> · guardado no histórico como «${esc(v.nome)}»`))
-          .catch(e => console.warn('[horário] a confirmação não entrou no histórico:', e));
-      }
-    } catch (e) {
-      /* a mensagem do banco, nunca "Salvo!" quando ele recusou */
-      dizer('<b>O horário não foi confirmado.</b> ' + esc(e.message), 'hr-erro');
-      prog('');
-    }
-    confBarra();
-  }
-
-  async function retirarConfirmacao(uni) {
-    if (!window.confirm(`Retirar a confirmação do horário de ${anoDaTela()}? Os horários desta `
-      + 'unidade deixam de aparecer ocupados para as outras. A grade continua na tela.')) return;
-    try {
-      await rpcAno('horario_retirar_confirmacao', { p_unidade: uni });
-      CONF = null;
-      prog('confirmação retirada.');
-    } catch (e) {
-      dizer('<b>Não foi possível retirar a confirmação.</b> ' + esc(e.message), 'hr-erro');
-    }
-    confBarra();
-  }
-
-  /* o seletor é o que a pessoa olha enquanto espera: ele diz o passo, e o
-   * erro aparece NELE além do painel — "carregando…" para sempre não é
-   * resposta */
-  function passo(txt) {
-    const s = $('#selUni');
-    if (s && s.disabled) s.innerHTML = `<option>${esc(txt)}</option>`;
-  }
 
   /* ─────────────────────── os perfis de aperto ───────────────────────
    * Pedido da SME em 2026-11-30: "cria parâmetros assim, livre, moderado e o
@@ -567,7 +118,7 @@
    * viagens. */
 
   /* ─────────────────────────── estado ─────────────────────────── */
-  let LINHAS = [], POR_UNIDADE = new Map(), worker = null, ULTIMO = null, SEMENTE = 12345;
+  let POR_UNIDADE = new Map(), worker = null, SEMENTE = 12345;
 
   function aplicarPerfil(nome) {
     const p = PERFIS[nome];
@@ -633,10 +184,6 @@
   let ESC = null;       // { lista, matriz } da última escola montada
   let DISP_UNI = null, DISP_SEL = 0, DISP_PINCEL = 'proibido';
 
-  /* ⚠️ desde 2026-12-08 a chave leva o ANO (ver `LS`): a disponibilidade de
-   * 2026 não é a de 2027 — os professores costumam ser outros */
-  function dispChave(uni) { return chaveLocal(DISP_CHAVE, uni); }
-
   /* ⚠️ Guardado COMPACTO (só os slots não-livres), com o tamanho da matriz
    * junto. É ele que deixa a tela perceber que a escola passou de 6 para 7
    * aulas por dia depois de alguém marcar — aplicar a lista antiga proibiria
@@ -681,25 +228,16 @@
   function dispContar(p) {
     const m = DISP[p.id];
     if (!m) {
-      /* ⚠️ O horário em que ele está em OUTRA unidade não é horário livre
-       * aqui: a conta "cabe?" tem de descontá-lo, senão diz "cabe com folga"
-       * para quem não cabe. */
-      const ext = extMapa(ESC.matriz)[p.id], dsl = deslMapa(ESC.matriz)[p.id];
-      const preso = s => (ext && ext.has(s)) || (dsl && dsl.has(s) && dsl.get(s).duro);
-      const n = slotsReais(ESC.matriz).filter((v, s) => v && !preso(s)).length;
+      const n = slotsReais(ESC.matriz).filter(v => v).length;
       return { livres: n, evitar: 0, cabem: n, faltam: p.aulas - n, forcadas: 0 }; }
     /* ⚠️ SÓ OS HORÁRIOS QUE EXISTEM. Com faixas de tamanhos diferentes (a
      * Etapa integral: 5 de manhã, 2 no intermediário, 4 à tarde) a matriz tem
      * 75 posições e 55 horários; contar as 75 diria "cabe com folga" para
      * quem não cabe. */
-    const real = slotsReais(ESC.matriz), ext = extMapa(ESC.matriz)[p.id];
-    const dsl = deslMapa(ESC.matriz)[p.id];
+    const real = slotsReais(ESC.matriz);
     let livres = 0, evitar = 0;
     for (let s = 0; s < m.length; s++) {
-      if (!real[s] || (ext && ext.has(s))) continue;
-      /* o horário de trânsito (ou de volta) até outra unidade que CONFIRMOU
-       * também não é horário livre aqui, pelo mesmo motivo */
-      if (dsl && dsl.has(s) && dsl.get(s).duro) continue;
+      if (!real[s]) continue;
       if (m[s] === 'livre') livres++; else if (m[s] === 'evitar') evitar++;
     }
     return { livres, evitar, cabem: livres + evitar,
@@ -730,10 +268,8 @@
       const [cls, rot] = k.faltam > 0 ? ['st-im', 'não cabe']
         : k.forcadas > 0 ? ['st-ap', k.forcadas + ' forçada' + (k.forcadas > 1 ? 's' : '')]
         : ['st-ok', 'ok'];
-      const nx = (extMapa(m)[x.id] || new Map()).size;
       return `<button type="button" class="dp-item${i === DISP_SEL ? ' on' : ''}" data-i="${i}">`
-        + `<span class="nm">${esc(x.nome)}`
-        + (nx ? `<small class="ox">${nx} horário(s) em outra unidade</small>` : '') + `</span>`
+        + `<span class="nm">${esc(x.nome)}</span>`
         + `<span class="st ${cls}">${rot}</span></button>`;
     }).join('');
 
@@ -761,8 +297,7 @@
       + m.dias[d % m.dias.length];
     let g = '<table class="dpg"><tr><th class="pos"></th>'
       + Array.from({ length: nPer }, (_, d) => `<th>${rotPer(d)}</th>`).join('') + '</tr>';
-    const mm = dispDe(p.id), real = slotsReais(m), ext = extMapa(m)[p.id] || new Map();
-    const dsl = deslMapa(m)[p.id] || new Map();
+    const mm = dispDe(p.id), real = slotsReais(m);
     for (let i = 0; i < m.posicoesPorDia; i++) {
       g += `<tr${i === m.recreioApos ? ' class="recreio"' : ''}><th class="pos">${i + 1}ª</th>`;
       for (let d = 0; d < nPer; d++) {
@@ -772,22 +307,6 @@
          * horário que não existe — marcação que não restringe nada e que a
          * conta ao lado teria de descontar. */
         if (!real[s]) { g += '<td class="fora"></td>'; continue; }
-        /* ⚠️ O horário em OUTRA unidade não é botão: é fato que a outra
-         * escola publicou ao confirmar, e quem o libera é ela, não esta tela. */
-        if (ext.has(s)) {
-          const u = ext.get(s);
-          g += `<td class="ext" title="${esc('aula na unidade ' + uniOficial(u))}">`
-            + `<span class="dpx">${esc(uniCurta(u))}</span></td>`;
-          continue;
-        }
-        /* ⚠️ a aula de trânsito até a outra unidade (ou o horário entre duas
-         * aulas dela) também é fato da agenda dele, não marcação desta escola */
-        if (dsl.has(s) && dsl.get(s).duro) {
-          const x = dsl.get(s);
-          g += `<td class="ext" title="${esc(rotDesl(x))}"><span class="dpx">`
-            + `${x.tipo === 'transito' ? 'trânsito' : 'volta'}</span></td>`;
-          continue;
-        }
         const txt = v === 'proibido' ? 'não pode' : (v === 'evitar' ? 'prefere não' : '·');
         g += `<td><button type="button" class="dpc ${v}" data-s="${s}">${txt}</button></td>`;
       }
@@ -802,10 +321,8 @@
     $('#dispCorpo').innerHTML =
       `<p class="small text-muted mb-2">Marque onde o professor <b>não pode</b> vir, ou onde ele
        <b>prefere não</b> ter aula. O que não for marcado fica livre. A marcação vale
-       <b>só para esta unidade</b> e fica <b>guardada neste navegador</b> — quem abrir a tela
-       noutro computador não a verá. Os horários com o <b>nome de outra unidade</b> são
-       aulas que ele já tem lá, num horário que aquela unidade confirmou: aqui eles não
-       podem ser usados.</p>
+       <b>só para esta escola</b> e fica <b>guardada neste navegador</b> — quem abrir a tela
+       noutro computador não a verá.</p>
        <div class="dp">
          <div class="dp-lista">${itens}</div>
          <div class="dp-painel">
@@ -840,7 +357,7 @@
       }));
     const pintar = slots => {
       const ok = slotsReais(m);
-      for (const s of slots) if (ok[s] && !ext.has(s)) mm[s] = DISP_PINCEL;
+      for (const s of slots) if (ok[s]) mm[s] = DISP_PINCEL;
       dispMudou();
     };
     $('#dispCorpo').querySelectorAll('[data-dia]').forEach(b =>
@@ -886,9 +403,6 @@
   function guardarEscola(m, uni, retomar) {
     if (!m.matriz || !m.lista) return;
     ESC = { lista: m.lista, matriz: m.matriz };
-    /* a barra diz os compartilhados POR NOME, e os nomes estão nesta lista:
-     * ela pode ter sido desenhada antes, quando o banco respondeu primeiro */
-    confBarra();
     const descartou = dispCarregar(uni, m.matriz.slots);
     DISP_SEL = 0;
     $('#detDisp').hidden = false;
@@ -899,93 +413,36 @@
     if (descartou) dizer('A disponibilidade marcada antes era para uma grade de outro '
       + 'tamanho (o número de aulas por dia mudou) e foi descartada. Marque de novo.', 'hr-aviso');
 
-    /* a grade que ficou no navegador — ou a confirmada no banco — volta
-     * sozinha, se for desta escola e desta matriz */
+    /* a grade que ficou no navegador volta sozinha, se for desta escola e
+     * desta matriz */
     if (!retomar) return;
     retomarGuardada(m, uni);
   }
 
-  /* ⚠️ DUAS grades podem voltar, e a regra entre elas é a DATA: a editada
-   * neste navegador vence só se for MAIS NOVA que a confirmação. Sem isso,
-   * um computador em que alguém mexeu na semana passada mostraria a edição
-   * velha por cima do horário que a escola confirmou noutro computador
-   * ontem. E a geração que a pessoa disparou enquanto o banco respondia
-   * vence as duas (`GERACAO`). */
+  /* ⚠️ A geração que a pessoa disparar enquanto a grade guardada é relida
+   * vence a retomada (`GERACAO`). */
   let GERACAO = 0;
-  async function retomarGuardada(m, uni) {
+  function retomarGuardada(m, uni) {
     const minha = GERACAO;
     let g = null;
     try { g = JSON.parse(LS.get(ED_CHAVE, uni) || 'null'); } catch (e) {}
     const serve = g && g.slots === m.matriz.slots && Array.isArray(g.turmas)
       && Array.isArray(m.turmasIds) && g.turmas.length === m.turmasIds.length
       && g.turmas.every((id, i) => id === m.turmasIds[i]);
-    if (!serve && g) { LS.del(ED_CHAVE, uni); }
-    try { await CARGA_BANCO; } catch (e) {}
+    if (!serve) { if (g) LS.del(ED_CHAVE, uni); return; }
     if (minha !== GERACAO || $('#selUni').value !== uni) return;
-    const doBanco = CONF && CONF.slots === m.matriz.slots ? CONF : null;
-    /* ⚠️ A CONFIRMADA vence a sugestão sempre (é a decisão da escola); a
-     * sugestão só abre quando não há confirmada, e perde para a edição deste
-     * navegador feita DEPOIS dela. */
-    const sugerida = !doBanco && SUG && SUG.slots === m.matriz.slots ? SUG : null;
-    const dataBanco = doBanco ? doBanco.confirmada_em : (sugerida ? sugerida.gerada_em : null);
-    const localVence = serve && (!dataBanco || (g.ts && g.ts > Date.parse(dataBanco)));
-    if (localVence) {
-      prog('<i class="bi bi-hourglass-split"></i> retomando a grade que você estava editando…');
-      edRetomar(uni, g, pacote => {
-        if (minha !== GERACAO) return;
-        ED.fixos = new Set(g.fixos || []);
-        ED.mexeu = g.mexeu || 0;
-        ED.versao = g.versao || null;
-        desenhar(pacote, uni);
-        prog(`grade retomada deste navegador`
-          + (ED.versao ? ` (versão «${esc(ED.versao.nome)}»)` : '') + ` · ${g.mexeu || 0} ajuste(s) à mão · `
-          + `${ED.fixos.size} horário(s) fixado(s) · `
-          + 'use <b>Gerar grade</b> para começar do zero');
-        $('#btnOutra').disabled = false;
-      });
-      return;
-    }
-    if (serve) { LS.del(ED_CHAVE, uni); }
-    if (!doBanco && sugerida) {
-      prog('<i class="bi bi-hourglass-split"></i> abrindo a sugestão da Secretaria…');
-      edRetomar(uni, { gradeSemantica: sugerida.grade }, pacote => {
-        if (minha !== GERACAO) return;
-        ED.fixos = new Set(); ED.mexeu = 0;
-        desenhar(pacote, uni);
-        prog(`<i class="bi bi-lightbulb"></i> sugestão da Secretaria de ${esc(dataHora(sugerida.gerada_em))}, `
-          + 'aberta do banco · altere o que quiser e confirme, ou use <b>Gerar grade</b> para começar do zero');
-        if (pacote.reposicionadas || pacote.outroProfessor)
-          dizer('A planilha mudou desde a sugestão: '
-            + (pacote.reposicionadas ? `${pacote.reposicionadas} aula(s) foram para um horário vago da turma` : '')
-            + (pacote.reposicionadas && pacote.outroProfessor ? ' e ' : '')
-            + (pacote.outroProfessor ? `${pacote.outroProfessor} estão com outro professor` : '')
-            + '. Confira antes de confirmar.', 'hr-aviso');
-        $('#btnOutra').disabled = false;
-        confBarra();
-      });
-      return;
-    }
-    if (!doBanco) return;
-    prog('<i class="bi bi-hourglass-split"></i> abrindo o horário confirmado…');
-    edRetomar(uni, { gradeSemantica: doBanco.grade }, pacote => {
+    prog('<i class="bi bi-hourglass-split"></i> retomando a grade que você estava editando…');
+    edRetomar(uni, g, pacote => {
       if (minha !== GERACAO) return;
-      ED.fixos = new Set(); ED.mexeu = 0;
+      ED.fixos = new Set(g.fixos || []);
+      ED.mexeu = g.mexeu || 0;
+      ED.versao = g.versao || null;
       desenhar(pacote, uni);
-      prog(`horário confirmado em ${esc(dataHora(doBanco.confirmada_em))}, aberto do banco · `
+      prog(`grade retomada deste navegador`
+        + (ED.versao ? ` (versão «${esc(ED.versao.nome)}»)` : '') + ` · ${g.mexeu || 0} ajuste(s) à mão · `
+        + `${ED.fixos.size} horário(s) fixado(s) · `
         + 'use <b>Gerar grade</b> para começar do zero');
-      /* ⚠️ A planilha muda todo dia útil. O que mudou desde a
-       * confirmação NÃO some da grade (o Worker põe a aula num horário vago
-       * da turma), mas a pessoa tem de saber que o horário confirmado já
-       * não é exatamente o que está na tela. */
-      if (pacote.reposicionadas || pacote.outroProfessor) {
-        dizer('A planilha mudou desde a confirmação: '
-          + (pacote.reposicionadas ? `${pacote.reposicionadas} aula(s) foram para um horário vago da turma` : '')
-          + (pacote.reposicionadas && pacote.outroProfessor ? ' e ' : '')
-          + (pacote.outroProfessor ? `${pacote.outroProfessor} aula(s) estão com outro professor` : '')
-          + '. Confira a grade e confirme de novo.', 'hr-aviso');
-      }
       $('#btnOutra').disabled = false;
-      confBarra();
     });
   }
 
@@ -994,14 +451,9 @@
     if (wConf) { wConf.terminate(); wConf = null; }
     ATUAL = null; ED = { uni, sel: null, fixos: new Set(), onde: [], mexeu: 0, linhas: null, versao: null };
     ESC = null; $('#detDisp').hidden = true; $('#rotDisp').textContent = '';
-    EXT_CACHE = null; DESL_CACHE = null;
     const linhas = POR_UNIDADE.get(uni) || [];
-    if (!linhas.length) { $('#confBarra').hidden = true; return; }
-    /* o horário confirmado e a ocupação das outras unidades chegam EM
-     * PARALELO com a montagem: a lista de professores não espera o banco */
-    CARGA_BANCO = carregarDoBanco(uni);
+    if (!linhas.length) return;
     carregarVersoes(uni);
-    confBarra();
     const w = wMontar = new Worker('horario-worker.js?local=1');
     w.onmessage = ev => {
       const m = ev.data;
@@ -1121,8 +573,7 @@
    * clique alterna livre → prefere não → não pode → livre. Marcar "não pode"
    * num horário em que ele TEM aula não move a aula: a conferência passa a
    * acusá-la como fora da disponibilidade, e é "Reacomodar o resto" que a
-   * tira de lá. O horário em que ele está em OUTRA unidade não se marca: lá
-   * quem manda é a confirmação daquela escola. */
+   * tira de lá. */
   const PROXIMO_NIVEL = { livre: 'evitar', evitar: 'proibido', proibido: 'livre' };
   function dispMudouNaGrade() {
     dispGravar();
@@ -1132,8 +583,7 @@
   }
   function dispAlternarNaGrade(pi, s) {
     if (!ESC || !ATUAL) return;
-    const id = ATUAL.professores[pi].id, ext = extMapa(ATUAL.matriz)[id];
-    if (ext && ext.has(s)) return;
+    const id = ATUAL.professores[pi].id;
     const mm = dispDe(id);
     mm[s] = PROXIMO_NIVEL[mm[s] || 'livre'];
     dispMudouNaGrade();
@@ -1147,17 +597,16 @@
    * o programa ainda pode mudar QUAL turma ele pega em cada um.
    * ⚠️ Só os horários que existem e são do turno em que ele dá aula hoje viram
    * "não pode": o turno em que ele não dá aula nenhuma nesta escola fica como
-   * estava (não é a grade dele). O horário em OUTRA unidade também não se
-   * toca. Desfaz-se pelo painel lá de cima ("limpar"). */
+   * estava (não é a grade dele). Desfaz-se pelo painel lá de cima ("limpar"). */
   function dispExportarDoProf(pi) {
     if (!ESC || !ATUAL) return;
     const R = ATUAL, m = R.matriz, id = R.professores[pi].id, mm = dispDe(id);
-    const ext = extMapa(m)[id], real = slotsReais(m);
+    const real = slotsReais(m);
     const comAula = new Set(horariosDoProf(pi).map(k => +k.split(':')[1]));
     const turnosDele = new Set([...comAula].map(s => m.turnos[Math.floor(Math.floor(s / m.posicoesPorDia) / m.nDias)]));
     let livres = 0, bloqueados = 0;
     for (let s = 0; s < m.slots; s++) {
-      if (!real[s] || (ext && ext.has(s))) continue;
+      if (!real[s]) continue;
       const tn = m.turnos[Math.floor(Math.floor(s / m.posicoesPorDia) / m.nDias)];
       if (comAula.has(s)) { mm[s] = 'livre'; livres++; }
       else if (turnosDele.has(tn)) { mm[s] = 'proibido'; bloqueados++; }
@@ -1255,8 +704,7 @@
    * clique custaria o `importScripts` dos cinco arquivos de regra, e a
    * pessoa está arrastando cartão. */
   function edConferir() { edConferirAgora(); }
-  /* a mesma conferência, com uma promessa: confirmar o horário precisa
-   * ESPERAR a recontagem contra a ocupação que acabou de ser relida */
+  /* a mesma conferência, com uma promessa: quem chama pode ESPERAR a recontagem */
   function edConferirAgora() {
     if (!ATUAL || !ED.linhas) return Promise.resolve();
     if (!wConf) wConf = new Worker('horario-worker.js?local=1');
@@ -1271,13 +719,10 @@
       edRedesenhar();
       edBarra();
       atualizarConferencia(ATUAL.auditoria);
-      confBarra();
       res();
     };
     wConf.postMessage({ tipo: 'montar', conferir: true, registros: ED.linhas,
       comNome: true, grade: Array.from(ATUAL.grade), marcacoes: dispParaWorker(),
-      ocupacaoExterna: ocupParaWorker(),
-      ocupacaoSugerida: ocupSugParaWorker(),
       posicoesPorDia: $('#selPos').value ? Number($('#selPos').value) : null,
       tetoJanelas: Number($('#selJan').value),
       minimoPorPeriodo: Number($('#selPiso').value),
@@ -1297,20 +742,13 @@
       }
     };
     põe(/duas turmas ao mesmo tempo/, au.conflitos, false);
-    põe(/fora da disponibilidade/, dispSoDe(au), false);
-    põe(/aula em outra unidade/, au.emOutraEscola || 0, false);
-    põe(/aula de trânsito/, au.emTransito || 0, false);
-    põe(/vai e volta entre unidades/, (au.voltaOutra || 0) + (au.vaiEVolta || 0), false);
-    põe(/deslocamento.*sugerid/, au.deslocSugestao || 0, true);
-    põe(/sugerido para outra unidade/, au.emSugestaoOutra || 0, true);
+    põe(/fora da disponibilidade/, au.foraDaDisponibilidade, false);
     põe(/três aulas seguidas/, au.triplaIndevida, false);
     põe(/mais de 2 da mesma disciplina/, au.tresNoDia, false);
     põe(/disciplina picada/, au.picadas, true);
     põe(/janelas de professor/, au.janelas, true);
     põe(/maior janela/, au.maiorJanela, true);
     põe(/uma aula só/, au.idasDe1Aula, true);
-    const w = $('#blocosExternos');
-    if (w && ATUAL) w.innerHTML = blocoChoques(ATUAL) + blocoAvisosSugestao(ATUAL);
   }
 
   function edBarra() {
@@ -1318,7 +756,7 @@
     if (!b) return;
     const au = ATUAL && ATUAL.auditoria;
     const duro = au ? (au.conflitos + au.foraDaDisponibilidade
-      + au.triplaIndevida + au.tresNoDia + (au.vaiEVolta || 0)) : 0;
+      + au.triplaIndevida + au.tresNoDia) : 0;
     /* ⚠️ A barra aparece também SÓ COM FIXADOS, sem troca nenhuma: fixar o
      * que gostou e gerar o resto de novo é o caminho do modo "Fixar / soltar"
      * (pedido da SME em 2026-12-04). */
@@ -1377,8 +815,7 @@
        * antigo do navegador, de antes de 2026-12-04 */
       grade: guardada.sem ? null : guardada.grade,
       gradeSemantica: guardada.sem || guardada.gradeSemantica || null,
-      marcacoes: dispParaWorker(), ocupacaoExterna: ocupParaWorker(),
-      ocupacaoSugerida: ocupSugParaWorker(),
+      marcacoes: dispParaWorker(),
       posicoesPorDia: $('#selPos').value ? Number($('#selPos').value) : null,
       tetoJanelas: Number($('#selJan').value),
       minimoPorPeriodo: Number($('#selPiso').value),
@@ -1430,8 +867,6 @@
 
   const kFixo = (t, s) => t + ':' + s;
 
-  function edChave(uni) { return chaveLocal(ED_CHAVE, uni); }   // com o ANO (ver `LS`)
-
   /* ⚠️ Guardado por UNIDADE e com o TAMANHO da matriz junto, como a
    * disponibilidade: trocar "aulas por dia" muda quantos horários a semana
    * tem, e aplicar uma grade antiga poria aula em horário que não existe. */
@@ -1439,7 +874,7 @@
     if (!ATUAL || !ED.uni) return;
     try {
       /* ⚠️ a versão ABERTA também fica guardada: sem isso, abrir a "Versão 1"
-       * e recarregar a página traria de volta a confirmada, calado */
+       * e recarregar a página traria de volta a grade guardada antes, calado */
       if (!ED.mexeu && !ED.fixos.size && !ED.versao) { LS.del(ED_CHAVE, ED.uni); return; }
       LS.set(ED_CHAVE, ED.uni, JSON.stringify({
         slots: ATUAL.matriz.slots, turmas: ATUAL.turmas.map(t => t.id),
@@ -1523,8 +958,8 @@
     for (const o of ED.onde) if (o.turma === t && o.slot === s) return o.motivo;
     return null;
   }
-  /* ⚠️ o AVISO contra horário só sugerido para outra unidade: marca a célula
-   * em âmbar, sem virar conflito (vem da MESMA auditoria, `avisos`) */
+  /* o AVISO da conferência marca a célula em âmbar, sem virar conflito (vem
+   * da MESMA auditoria, `avisos`) */
   function avisoNaCelula(t, s) {
     const l = (ATUAL && ATUAL.auditoria && ATUAL.auditoria.avisos) || [];
     for (const o of l) if (o.turma === t && o.slot === s) return o.motivo;
@@ -1708,14 +1143,6 @@
       const o = ondeEstou(d, i); if (o) discs.add(o.disc);
     }
     const mostraDisc = discs.size > 1;
-    /* ⚠️ Onde ele está em OUTRA unidade que confirmou o horário: aparece com
-     * o nome dela, que é o que o gestor desta escola precisa ver ("ele já
-     * está lá nesse horário") — pedido da SME em 2026-12-04. Só o nome: a
-     * turma e a disciplina de lá não são desta escola. */
-    const ext = extMapa(m)[p.id];
-    const sug = sugMapa(m)[p.id];
-    const dsl = deslMapa(m)[p.id];
-    let nExt = 0;
     /* ⚠️ Cada célula carrega o professor e o slot (e, se há aula, a turma):
      * é por eles que a edição pelo lado do professor move a aula. */
     const marcas = (ti, s, base) => {
@@ -1737,36 +1164,7 @@
     const celula = (per, i) => {
       const o = ondeEstou(per, i);
       const s = per * m.posicoesPorDia + i;
-      if (!o && ext && ext.has(s)) {
-        nExt++;
-        const u = ext.get(s);
-        return { cheia: true, html: `<td class="${marcas(null, s, 'hg-fora')}"${dados(null, s)} `
-          + `title="${esc('aula na unidade ' + uniOficial(u))}"><span>${esc(uniCurta(u))}</span></td>` };
-      }
-      /* ⚠️ vago aqui e SUGERIDO para outra unidade: o nome aparece fraco, para
-       * quem mexe na grade saber que ali a rodada o pôs noutra escola */
-      if (!o && sug && sug.has(s)) {
-        const u = sug.get(s);
-        return { cheia: false, html: `<td class="${marcas(null, s, 'hg-livre hg-sug')}"${dados(null, s)} `
-          + `title="${esc('sugerido para a unidade ' + uniOficial(u) + ' (ainda não confirmado)')}">`
-          + `<span>${esc(uniCurta(u))}</span>${rotDisp(s)}</td>` };
-      }
-      /* ⚠️ vago aqui e reservado para o DESLOCAMENTO até outra unidade (a
-       * aula de trânsito, ou o horário entre duas aulas dela): aparece
-       * escrito, para quem mexe na grade saber por que não pode cair ali */
-      if (!o && dsl && dsl.has(s)) {
-        const x = dsl.get(s);
-        return { cheia: false, html: `<td class="${marcas(null, s, 'hg-livre hg-transito' + (x.duro ? '' : ' hg-sug'))}"${dados(null, s)} `
-          + `title="${esc(rotDesl(x))}"><span>${x.tipo === 'transito' ? 'trânsito' : 'volta'}</span>${rotDisp(s)}</td>` };
-      }
       if (!o) return { cheia: false, html: `<td class="${marcas(null, s, 'hg-livre')}"${dados(null, s)}>${rotDisp(s)}</td>` };
-      /* ⚠️ aula AQUI no horário em que ele está LÁ: as duas coisas na célula */
-      if (ext && ext.has(s)) {
-        const u = ext.get(s);
-        return { cheia: true, html: `<td class="${marcas(o.ti, s, 'hg-ocup hg-choque')}"${dados(o.ti, s)} `
-          + `title="${esc('choque: ' + o.disc + ' aqui e aula na unidade ' + uniOficial(u)
-          + ' no mesmo horário')}"><b>${esc(o.turma)}</b><span>× ${esc(uniCurta(u))}</span></td>` };
-      }
       const mot = motivoNaCelula(o.ti, s) || avisoNaCelula(o.ti, s);
       return { cheia: true, html: `<td class="${marcas(o.ti, s, 'hg-ocup')}"${dados(o.ti, s)} `
         + `title="${esc(mot ? mot + ' — ' + o.disc : o.disc)}"><b>${esc(o.turma)}</b>`
@@ -1789,7 +1187,6 @@
         + '<i class="bi bi-box-arrow-up"></i> Exportar para a disponibilidade</button>' : '')
       + `<span class="hg-sub">`
       + `${p.carga} h/a${onde}`
-      + (nExt ? ` · ${nExt} em outra unidade` : '')
       + (p.ehRegente ? ' · regente de ' + esc(p.turmaFixa || '') : '')
       + (janelas ? ` · <b class="hg-ruim">${janelas} janela${janelas > 1 ? 's' : ''}</b>`
                  : ' · sem janela')
@@ -1828,9 +1225,6 @@
             au.idasDe1Aula ? '#b45309' : '#15803d')
       + kpi('A atribuir', au.semProf, 'aulas sem professor na base', au.semProf ? '#b45309' : '#15803d')
       + '</div></div>';
-    /* o choque com outra unidade logo abaixo dos números, por extenso */
-    /* os dois blocos são redesenhados juntos a cada conferência (edição à mão) */
-    h += '<div id="blocosExternos">' + blocoChoques(R) + blocoAvisosSugestao(R) + '</div>';
 
     h += '<div class="hr-card"><h2>Conferência da grade pronta</h2>'
       + '<p class="text-muted" style="font-size:.82rem">Recontada na grade, não é o custo da busca. '
@@ -1838,17 +1232,7 @@
       + 'do mesmo dia são duas idas.</p>'
       + '<table class="hr-aud">'
       + linhaAud('professor em duas turmas ao mesmo tempo', au.conflitos, false)
-      + linhaAud('fora da disponibilidade marcada', dispSoDe(au), false)
-      /* ⚠️ À parte, porque a ação é outra: a disponibilidade se solta aqui; a
-       * aula em outra unidade, só lá (ou tirando o professor deste horário) */
-      + linhaAud('em horário de aula em outra unidade', au.emOutraEscola || 0, false)
-      /* ⚠️ o DESLOCAMENTO entre unidades (2026-12-05): uma aula vaga (ou o
-       * recreio, ou o almoço) entre escolas, e nada de ir e voltar no dia */
-      + (temFora() ? linhaAud('sem aula de trânsito até outra unidade', au.emTransito || 0, false)
-          + linhaAud('vai e volta entre unidades no mesmo dia', (au.voltaOutra || 0) + (au.vaiEVolta || 0), false) : '')
-      /* aviso, não erro: a sugestão de outra unidade é "prefere não" */
-      + (OCUP_SUG.length ? linhaAud('em horário sugerido para outra unidade', au.emSugestaoOutra || 0, true)
-          + linhaAud('deslocamento contra horário sugerido', au.deslocSugestao || 0, true) : '')
+      + linhaAud('fora da disponibilidade marcada', au.foraDaDisponibilidade, false)
       + linhaAud('três aulas seguidas indevidas', au.triplaIndevida, false)
       + linhaAud('mais de 2 da mesma disciplina no dia', au.tresNoDia, false)
       + linhaAud('disciplina picada no dia', au.picadas, true)
@@ -2030,9 +1414,7 @@
    * botão (a lição dos dois botões de Excel da Planejamento).
    * ⚠️ A célula usa as MESMAS regras da tela: nome curto do professor,
    * disciplina abreviada, a disciplina só na grade do professor que dá mais de
-   * uma, "a atribuir" para a aula de saldo, a aula CONFIRMADA em outra unidade
-   * com o nome dela. 🚫 A sugestão de outra unidade não vai ao papel: ela ainda
-   * não é fato, e o papel do professor não pode prometer o que não aconteceu.
+   * uma e "a atribuir" para a aula de saldo.
    * ⚠️ Nada de código de professor, de conflito ou de disponibilidade: é a
    * folha que vai para a escola, não a conferência. */
   function xlsxDados(R) {
@@ -2085,7 +1467,7 @@
     const ordem = R.professores.map((p, i) => i).filter(i => R.professores[i].carga)
       .sort((a, b) => nomeLegivel(R.professores[a].nome).localeCompare(nomeLegivel(R.professores[b].nome), 'pt-BR'));
     for (const pi of ordem) {
-      const p = R.professores[pi], ext = extMapa(m)[p.id];
+      const p = R.professores[pi];
       const onde = s => {
         for (let t = 0; t < R.turmas.length; t++) {
           const a = R.grade[t * m.slots + s];
@@ -2098,7 +1480,6 @@
       const celula = (per, i) => {
         const s = per * m.posicoesPorDia + i, o = onde(s);
         if (o) return { texto: o.turma, sub: discs.size > 1 ? discCurta(o.disc) : '' };
-        if (ext && ext.has(s)) return { texto: uniCurta(ext.get(s)), sub: 'outra unidade', fora: true };
         return { texto: '' };
       };
       profs.push({ titulo: nomeLegivel(p.nome),
@@ -2273,7 +1654,7 @@
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const a = document.createElement('a');
-    const base = String(uniOficial(uni)).split(',')[0];
+    const base = String(uni).split(',')[0];
     a.href = URL.createObjectURL(blob);
     a.download = `horario-${base.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase()}-${ano}.xlsx`;
@@ -2288,15 +1669,10 @@
    * primeiro horário, rodou de novo, põe o nome da nova versão —, e se quiser
    * restaurar a anterior, pode. E ao gerar, decide se grava ou não."
    *
-   * ⚠️ VERSÃO NÃO É CONFIRMAÇÃO. Ela não ocupa a agenda de professor nenhum
-   * nem aparece para as outras unidades; o que publica continua sendo
-   * "Confirmar horário". Abrir uma versão põe a grade na TELA, e mais nada.
-   * ⚠️ Mora no banco (`db/horario-versoes.sql`, tabela `horario_versoes`,
-   * por unidade e ANO), para qualquer computador da escola ver o mesmo
-   * histórico. Sem o script — ou num ano que o banco ainda não separa —, as
-   * versões ficam NESTE navegador, e o painel DIZ isso.
-   * ⚠️ A grade vai pelo SENTIDO da célula (`semDaGrade`), como a confirmada,
-   * e os fixados como (turma, horário): o índice da aula muda a cada leitura
+   * ⚠️ Abrir uma versão põe a grade na TELA, e mais nada.
+   * ⚠️ As versões moram NESTE navegador (por unidade e ANO), e o painel DIZ
+   * isso: quem troca de computador não as leva.
+   * ⚠️ A grade vai pelo SENTIDO da célula (`semDaGrade`), e os fixados como (turma, horário): o índice da aula muda a cada leitura
    * da base e a ordem das turmas também pode mudar.
    * ⚠️ Toda geração (Gerar grade, Outra possibilidade, Reacomodar o resto)
    * termina PERGUNTANDO se grava (`PENDENTE`). Descartar volta à grade de
@@ -2304,7 +1680,7 @@
    * "Outra possibilidade" três vezes seguidas ainda é a mesma dúvida. */
   const VER_CHAVE = 'mapa_horario_versoes_v1';
   const VER_MAX_LOCAL = 20;
-  let VER = { onde: 'nada', lista: [], erro: '', motivo: '' };   // onde: nada | carregando | banco | local | erro
+  let VER = { onde: 'nada', lista: [] };   // onde: nada | local
   let PENDENTE = null;     // { uni, antes: foto|null, pronta: bool }
 
   /* um resumo curto e determinístico da grade, para dizer "esta versão é a
@@ -2342,14 +1718,13 @@
   function resumoDe(R) {
     const au = (R && R.auditoria) || {};
     return {
-      problemas: (au.conflitos || 0) + dispSoDe(au) + (au.emOutraEscola || 0) + deslocDe(au)
+      problemas: (au.conflitos || 0) + (au.foraDaDisponibilidade || 0)
         + (au.triplaIndevida || 0) + (au.tresNoDia || 0),
       janelas: au.janelas || 0, idasExtra: au.idasExtra || 0,
       idasDe1Aula: au.idasDe1Aula || 0, semProf: au.semProf || 0
     };
   }
-  const podeGravarVersao = () => VER.onde === 'local' || VER.onde === 'carregando'
-    || (VER.onde === 'banco' && PODE_CONF);
+  const podeGravarVersao = () => VER.onde === 'local';
 
   /* ── onde as versões moram ── */
   function verLocal(uni) {
@@ -2358,23 +1733,8 @@
   }
   function verLocalGravar(uni, lista) { LS.set(VER_CHAVE, uni, JSON.stringify(lista)); }
 
-  async function carregarVersoes(uni) {
-    VER = { onde: 'carregando', lista: [], erro: '', motivo: '' };
-    verDesenhar();
-    try {
-      const l = await rpcAno('horario_versoes', { p_unidade: uni });
-      if ($('#selUni').value !== uni) return;
-      VER = { onde: 'banco', lista: Array.isArray(l) ? l : [], erro: '', motivo: '' };
-    } catch (e) {
-      if ($('#selUni').value !== uni) return;
-      if (semSql(e) || semAnoSql(e)) {
-        VER = { onde: 'local', lista: verLocal(uni).slice().reverse(), erro: '',
-                motivo: semAnoSql(e) ? 'ano' : 'sql' };
-      } else {
-        VER = { onde: 'erro', lista: [], erro: e.message || String(e), motivo: '' };
-        console.warn('[horário] as versões não responderam:', e);
-      }
-    }
+  function carregarVersoes(uni) {
+    VER = { onde: 'local', lista: verLocal(uni).slice().reverse() };
     verDesenhar();
     verPendenteDesenhar();
   }
@@ -2390,31 +1750,20 @@
     if (!R || !uni) throw new Error('não há grade na tela');
     nome = String(nome || '').replace(/\s+/g, ' ').trim();
     if (!nome) throw new Error('dê um nome à versão');
-    const sem = semDaGrade(R);
-    const corpo = { p_unidade: uni, p_nome: nome, p_slots: R.matriz.slots, p_grade: sem,
-                    p_fixos: fixosSem(R), p_resumo: resumoDe(R), p_chave: chaveDaGrade(sem) };
-    let feita;
-    if (VER.onde === 'banco') {
-      const r = await rpcAno('horario_versao_salvar', corpo);
-      const x = Array.isArray(r) ? r[0] : r;
-      feita = { id: x && x.id, nome: (x && x.nome) || nome };
-    } else if (VER.onde === 'local') {
-      const lista = verLocal(uni);
-      if (lista.some(v => String(v.nome).toLowerCase() === nome.toLowerCase()))
-        throw new Error(`já existe uma versão chamada "${nome}"; escolha outro nome`);
-      if (lista.length >= VER_MAX_LOCAL)
-        throw new Error(`este navegador já guarda ${VER_MAX_LOCAL} versões desta unidade; exclua alguma antes`);
-      feita = { id: 'L' + Date.now(), nome };
-      lista.push({ id: feita.id, nome, slots: corpo.p_slots, grade: sem, fixos: corpo.p_fixos,
-                   resumo: corpo.p_resumo, chave: corpo.p_chave, criada_em: new Date().toISOString(),
-                   criada_por: 'neste navegador', fixados: corpo.p_fixos.length });
-      verLocalGravar(uni, lista);
-    } else {
-      throw new Error(VER.onde === 'erro' ? 'o banco não respondeu: ' + VER.erro : 'as versões ainda estão carregando');
-    }
+    const sem = semDaGrade(R), fixos = fixosSem(R);
+    const lista = verLocal(uni);
+    if (lista.some(v => String(v.nome).toLowerCase() === nome.toLowerCase()))
+      throw new Error(`já existe uma versão chamada "${nome}"; escolha outro nome`);
+    if (lista.length >= VER_MAX_LOCAL)
+      throw new Error(`este navegador já guarda ${VER_MAX_LOCAL} versões desta unidade; exclua alguma antes`);
+    const feita = { id: 'L' + Date.now(), nome };
+    lista.push({ id: feita.id, nome, slots: R.matriz.slots, grade: sem, fixos,
+                 resumo: resumoDe(R), chave: chaveDaGrade(sem), criada_em: new Date().toISOString(),
+                 criada_por: 'neste navegador', fixados: fixos.length });
+    verLocalGravar(uni, lista);
     ED.versao = feita;
     edGravar();
-    await carregarVersoes(uni);
+    carregarVersoes(uni);
     return feita;
   }
 
@@ -2470,7 +1819,6 @@
           PENDENTE = null;
           verPendenteDesenhar();
           prog(`<span class="bom"><i class="bi bi-bookmark-check-fill"></i> gravada como versão «${esc(v.nome)}»</span>`);
-          confBarra();
         } catch (e) {
           bt.disabled = false;
           dizer('<b>A versão não foi gravada.</b> ' + esc(e.message), 'hr-erro');
@@ -2497,7 +1845,6 @@
       ATUAL = null; $('#saida').innerHTML = '';
       ED.fixos.clear(); ED.mexeu = 0; ED.versao = null; ED.onde = []; ED.sel = null;
       prog('grade descartada.'); dizer('');
-      confBarra();
       return;
     }
     prog('<i class="bi bi-hourglass-split"></i> voltando à grade de antes de gerar…');
@@ -2511,37 +1858,14 @@
       prog('grade descartada · de volta à grade de antes de gerar'
         + (ED.versao ? ` (versão «${esc(ED.versao.nome)}»)` : ''));
       $('#btnOutra').disabled = false;
-      confBarra();
     });
   }
 
-  /* ═══ "Ignorar outras unidades" ao gerar (pedido da SME em 2026-12-12) ═══
-   * Gera SEM os horários que as outras unidades confirmaram ou receberam como
-   * sugestão — nem como bloqueio, nem como trânsito, nem como "prefere não".
-   * ⚠️ Vale só para a GERAÇÃO. A grade pronta é reconferida COM as outras
-   * unidades (`gerar`), e o choque aparece marcado; confirmar continua
-   * perguntando antes. 🚫 Não esconda o choque "porque a pessoa pediu para
-   * ignorar": ignorar é não deixar o programa desviar dele, não fingir que
-   * ele não existe — a outra escola continua vendo o horário dela ocupado.
-   * O interruptor só aparece quando há horário de outra unidade. */
-  const semOutrasLigado = () => { const c = $('#chkSemOutras'); return !!(c && c.checked && temFora()); };
-  function semOutrasDesenhar() {
-    const w = $('#semOutrasWrap');
-    if (!w) return;
-    w.hidden = !$('#selUni').value || !temFora();
-    const r = $('#rotSemOutras');
-    if (r) {
-      const us = new Set([...OCUP_EXT, ...OCUP_SUG].map(o => uniLegivel(o.unidade)));
-      r.textContent = us.size ? `(${[...us].slice(0, 3).join(', ')}${us.size > 3 ? ` e mais ${us.size - 3}` : ''})` : '';
-    }
-  }
-
-  /* a grade da tela está guardada em algum lugar (versão ou confirmada)? */
+  /* a grade da tela está guardada como versão? */
   function telaGravada() {
     if (!ATUAL) return true;
     const k = chaveAtual();
-    if (VER.lista.some(v => v.chave === k)) return true;
-    return !!(CONF && chaveDaGrade(CONF.grade) === k);
+    return VER.lista.some(v => v.chave === k);
   }
 
   async function verAbrir(id) {
@@ -2559,10 +1883,7 @@
       + `e será substituída pela versão «${resumo.nome}». Abrir mesmo assim?`)) return;
     let v;
     try {
-      if (VER.onde === 'banco') {
-        const r = await rpc('horario_versao', { p_id: Number(id) });
-        v = Array.isArray(r) ? r[0] : r;
-      } else v = verLocal(uni).find(x => String(x.id) === String(id));
+      v = verLocal(uni).find(x => String(x.id) === String(id));
       if (!v || !v.grade) throw new Error('versão não encontrada');
     } catch (e) {
       dizer('<b>Não foi possível abrir a versão.</b> ' + esc(e.message), 'hr-erro');
@@ -2583,7 +1904,7 @@
       dizer('');
       prog(`<i class="bi bi-bookmark-check"></i> versão «${esc(v.nome)}» aberta · `
         + `gravada em ${esc(dataHora(v.criada_em))}` + (v.criada_por ? ' por ' + esc(v.criada_por) : '')
-        + ' · ela está na tela; para valer para as outras unidades, <b>confirme</b>');
+        + ' · ela está na tela');
       /* ⚠️ a base muda todo dia útil: a versão volta mesmo assim, e a tela diz
        * o que não coube onde estava */
       if (pacote.reposicionadas || pacote.outroProfessor)
@@ -2593,7 +1914,6 @@
           + (pacote.outroProfessor ? `${pacote.outroProfessor} aula(s) estão com outro professor` : '')
           + '. Confira a grade.', 'hr-aviso');
       $('#btnOutra').disabled = false;
-      confBarra();
     });
   }
 
@@ -2606,17 +1926,14 @@
     if (!nome || nome === v.nome) return;
     const uni = ED.uni || $('#selUni').value;
     try {
-      if (VER.onde === 'banco') await rpc('horario_versao_renomear', { p_id: Number(id), p_nome: nome });
-      else {
-        const lista = verLocal(uni);
-        if (lista.some(x => String(x.id) !== String(id) && String(x.nome).toLowerCase() === nome.toLowerCase()))
-          throw new Error(`já existe uma versão chamada "${nome}"; escolha outro nome`);
-        const x = lista.find(y => String(y.id) === String(id));
-        if (x) { x.nome = nome; x.renomeada_em = new Date().toISOString(); }
-        verLocalGravar(uni, lista);
-      }
+      const lista = verLocal(uni);
+      if (lista.some(x => String(x.id) !== String(id) && String(x.nome).toLowerCase() === nome.toLowerCase()))
+        throw new Error(`já existe uma versão chamada "${nome}"; escolha outro nome`);
+      const x = lista.find(y => String(y.id) === String(id));
+      if (x) { x.nome = nome; x.renomeada_em = new Date().toISOString(); }
+      verLocalGravar(uni, lista);
       if (ED.versao && String(ED.versao.id) === String(id)) { ED.versao.nome = nome; edGravar(); }
-      await carregarVersoes(uni);
+      carregarVersoes(uni);
     } catch (e) {
       dizer('<b>A versão não foi renomeada.</b> ' + esc(e.message), 'hr-erro');
     }
@@ -2629,10 +1946,9 @@
       + 'A grade que está na tela não muda.')) return;
     const uni = ED.uni || $('#selUni').value;
     try {
-      if (VER.onde === 'banco') await rpc('horario_versao_excluir', { p_id: Number(id) });
-      else verLocalGravar(uni, verLocal(uni).filter(x => String(x.id) !== String(id)));
+      verLocalGravar(uni, verLocal(uni).filter(x => String(x.id) !== String(id)));
       if (ED.versao && String(ED.versao.id) === String(id)) { ED.versao = null; edGravar(); }
-      await carregarVersoes(uni);
+      carregarVersoes(uni);
     } catch (e) {
       dizer('<b>A versão não foi excluída.</b> ' + esc(e.message), 'hr-erro');
     }
@@ -2646,27 +1962,14 @@
     if (!uni || VER.onde === 'nada') { d.hidden = true; return; }
     d.hidden = false;
     const rot = $('#rotVer'), corpo = $('#verCorpo');
-    if (VER.onde === 'carregando') { rot.textContent = '(consultando…)'; corpo.innerHTML = ''; return; }
-    if (VER.onde === 'erro') {
-      rot.textContent = '(não responderam)';
-      corpo.innerHTML = '<div class="hr-erro mb-0"><b>Não foi possível ler as versões.</b> ' + esc(VER.erro) + '</div>';
-      return;
-    }
     const k = chaveAtual();
-    const kConf = CONF && CONF.grade ? chaveDaGrade(CONF.grade) : null;
     const naTela = k ? VER.lista.find(v => v.chave === k) : null;
     const n = VER.lista.length;
     rot.textContent = `(${n} gravada${n === 1 ? '' : 's'}`
       + (naTela ? ` · na tela: «${naTela.nome}»)` : ATUAL && ED.versao ? ` · na tela: «${ED.versao.nome}», alterada)` : ')');
     let h = '<p class="small text-muted mb-2">';
-    h += VER.onde === 'banco'
-      ? 'Ficam no banco: qualquer computador da escola vê o mesmo histórico. '
-      : (VER.motivo === 'ano'
-          ? `<b>Ficam só neste navegador</b>: o banco ainda não separa os anos (falta rodar o <code>horario-ano.sql</code>), e o horário de ${anoDaTela()} não pode ir para lá. `
-          : '<b>Ficam só neste navegador</b>: o banco ainda não guarda versões (falta rodar o <code>horario-versoes.sql</code>). ');
-    h += 'As versões ficam <b>só nesta escola</b>: as outras escolas não as veem. Abrir uma versão só '
-      + 'põe a grade na tela; para divulgar o horário às outras escolas, abra a versão escolhida e clique '
-      + 'em <b>Confirmar horário</b>.</p>';
+    h += `<b>Ficam só neste navegador</b>: nada é enviado a servidor, e quem troca de computador não as leva. `
+      + 'Abrir uma versão só põe a grade na tela.</p>';
     if (podeGravarVersao() && ATUAL) {
       if (naTela) h += `<p class="small mb-2">A grade da tela já está gravada como <b>«${esc(naTela.nome)}»</b>.</p>`;
       else h += '<div class="ver-form mb-2"><label class="ver-rot">Gravar a grade da tela como '
@@ -2681,13 +1984,12 @@
       const pode = podeGravarVersao();
       h += '<table class="ver-tab"><thead><tr><th>Versão</th><th>Gravada</th><th>Na grade</th><th></th></tr></thead><tbody>';
       for (const v of VER.lista) {
-        /* ⚠️ o resumo vem do banco, gravado por um cliente: só NÚMERO entra no HTML */
+        /* ⚠️ o resumo vem do armazenamento do navegador, que pode ter sido alterado: só NÚMERO entra no HTML */
         const n0 = x => (Number.isFinite(Number(x)) ? Math.max(0, Math.round(Number(x))) : null);
         const r0 = v.resumo && typeof v.resumo === 'object' ? v.resumo : {};
         const r = { problemas: n0(r0.problemas), janelas: n0(r0.janelas), idasExtra: n0(r0.idasExtra) };
         const fixados = n0(v.fixados) || 0;
-        const selos = (k && v.chave === k ? ' <span class="ver-selo tela">na tela</span>' : '')
-          + (kConf && v.chave === kConf ? ' <span class="ver-selo conf">é a confirmada</span>' : '');
+        const selos = k && v.chave === k ? ' <span class="ver-selo tela">na tela</span>' : '';
         const nums = [
           r.problemas != null ? `<span class="${r.problemas ? 'ruim' : 'bom'}">${r.problemas} problema${r.problemas === 1 ? '' : 's'}</span>` : '',
           r.janelas != null ? `${r.janelas} janela${r.janelas === 1 ? '' : 's'}` : '',
@@ -2715,7 +2017,6 @@
           const v = await verSalvar($('#verNomeTela').value);
           if (PENDENTE) { PENDENTE = null; verPendenteDesenhar(); }
           prog(`<span class="bom"><i class="bi bi-bookmark-check-fill"></i> gravada como versão «${esc(v.nome)}»</span>`);
-          confBarra();
         } catch (e) {
           bg.disabled = false;
           dizer('<b>A versão não foi gravada.</b> ' + esc(e.message), 'hr-erro');
@@ -2738,20 +2039,12 @@
 
   async function gerar(uni, semente, fixos) {
     GERACAO++;
-    const minha = GERACAO;
     /* ⚠️ A FOTO do que estava na tela vem ANTES de tudo, para "Descartar"
      * poder voltar a ela (ver as VERSÕES). Com uma pergunta ainda aberta, a
      * foto é a de antes da primeira geração não decidida. */
     const antes = PENDENTE && PENDENTE.uni === uni ? PENDENTE.antes : verFoto(uni);
     PENDENTE = { uni, antes, pronta: false };
     verPendenteDesenhar();
-    /* ⚠️ "Ignorar outras unidades" vale para ESTA geração, lido agora */
-    const semOutras = semOutrasLigado();
-    /* ⚠️ A ocupação das outras unidades TEM de estar aqui antes de gerar:
-     * gerar sem ela poria o professor num horário em que ele está noutra
-     * escola, e o choque só apareceria na confirmação. */
-    try { await CARGA_BANCO; } catch (e) {}
-    if (minha !== GERACAO) return;
     const linhas = POR_UNIDADE.get(uni) || [];
     /* a conferência da edição precisa das MESMAS linhas */
     ED.linhas = linhas; ED.uni = uni;
@@ -2788,8 +2081,6 @@
             + '<p class="mb-0 mt-2" style="font-size:.82rem">Isto foi provado por CONTAGEM, '
             + 'em milissegundos: enquanto um desses impedimentos valer, nenhuma grade fecha. '
             + 'O caminho é mexer na atribuição, não no tempo de busca.'
-            + (OCUP_EXT.length ? ' Os horários em que os professores já têm aula em outra '
-              + 'unidade, que confirmou o horário dela, contam como indisponíveis.' : '')
             + '</p>', 'hr-erro');
         } else if (m.avisos.length) {
           dizer('<b>No limite, mas possível:</b><ul class="mb-0">'
@@ -2804,7 +2095,6 @@
             + ` · melhorando: ${m.custo} pontos de incômodo (${(m.ms / 1000).toFixed(1)} s)`);
         }
       } else if (m.tipo === 'pronto') {
-        ULTIMO = m;
         prog(`pronto em ${(m.ms / 1000).toFixed(1)} s · ${m.iteracoes.toLocaleString('pt-BR')} trocas testadas`
           + (m.valida ? '' : ' · <span class="ruim">a grade tem problema'
               + (ED.fixos.size ? ' — veja abaixo' : ': a busca não fechou uma grade válida') + '</span>'));
@@ -2840,19 +2130,8 @@
         if (ED.mexeu || ED.fixos.size) edGravar();
         if (PENDENTE && PENDENTE.uni === uni) PENDENTE.pronta = true;
         verPendenteDesenhar();
-        confBarra();
         pararWorker();
         $('#btnOutra').disabled = false;
-        /* ⚠️ Gerada SEM as outras unidades, a grade é RECONFERIDA com elas:
-         * o programa não as levou em conta, mas a tela não pode esconder o
-         * choque que existe — ele aparece marcado, e confirmar pergunta antes. */
-        if (semOutras && temFora()) edConferirAgora().then(() => {
-          const au = (ATUAL && ATUAL.auditoria) || {};
-          const n = (au.emOutraEscola || 0) + deslocDe(au);
-          prog(`pronto · gerada <b>sem considerar as outras unidades</b> · `
-            + (n ? `<span class="ruim">${n} horário(s) em choque ou sem deslocamento com outra unidade</span> — marcados na grade`
-                 : '<span class="bom">mesmo assim, sem choque com outra unidade</span>'));
-        });
       } else if (m.tipo === 'erro') {
         dizer('Não foi possível montar: ' + esc(m.mensagem), 'hr-erro');
         prog('');
@@ -2879,8 +2158,6 @@
       semente: semente || 12345,
       comNome: true,
       marcacoes: dispParaWorker(),
-      ocupacaoExterna: semOutras ? null : ocupParaWorker(),
-      ocupacaoSugerida: semOutras ? null : ocupSugParaWorker(),
       fixos: fixos || null
     });
     void t0;
@@ -2895,7 +2172,6 @@
     const sel = $('#selUni');
     POR_UNIDADE = new Map();
     if (plan && plan.regs.length) POR_UNIDADE.set(plan.escola, plan.regs);
-    LINHAS = plan ? plan.regs : [];
     sel.innerHTML = plan
       ? `<option value="${esc(plan.escola)}">${esc(plan.escola)}</option>`
       : '<option value="">suba a planilha da escola</option>';

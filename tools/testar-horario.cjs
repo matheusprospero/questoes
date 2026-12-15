@@ -166,7 +166,7 @@ async function principal() {
   const naGrade = await fr.$$eval('#paineis td.hg-aula', ts => ts.length);
   conferir('a manhã mostra as 50 aulas das duas turmas', naGrade, 50);
   conferir('sem nada da rede: nem barra de confirmação, nem outras unidades',
-    [await fr.$eval('#confBarra', e => e.hidden), await fr.$eval('#semOutrasWrap', e => e.hidden)], [true, true]);
+    await fr.$$eval('#confBarra, #semOutrasWrap, #blocosExternos', es => es.length), 0);
   conferir('ao fim da geração, a pergunta: gravar esta versão?', await fr.$eval('#verNova', e => !e.hidden), true);
   await fr.click('#verGravarNova');
   await fr.waitForFunction(() => document.querySelectorAll('table.ver-tab tbody tr').length === 1, null, { timeout: 20000 });

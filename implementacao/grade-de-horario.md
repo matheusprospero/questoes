@@ -70,10 +70,16 @@ tela segue pelo caminho do navegador que o MAPA já tinha), o ano letivo da
 base, a rodada da Secretaria e a barra de confirmação; o Worker é chamado com
 `?local=1` e recebe `registros`. O script ficou fora do repositório.
 
-⚠️ Consequência: o arquivo guarda **comentários do MAPA** (decisões da SME,
-nomes de escolas da rede) e **código morto** de partes que nunca rodam aqui
-(confirmação, ocupação de outras unidades, deslocamento). Não é defeito, mas
-é dívida — ver abaixo. Nenhum nome de pessoa está neles.
+⚠️ O **código morto foi retirado em 2026-12-15** (2982 → ~2250 linhas): o
+estado do banco, a confirmação de horário, a ocupação e a sugestão de outras
+unidades, o deslocamento/trânsito, o "ignorar outras unidades" e as versões no
+banco (as versões agora moram só no navegador). Junto saíram a barra
+`#confBarra`, o `#semOutrasWrap` e o CSS dessas peças em `index.html`. O
+arquivo **ainda guarda comentários do MAPA** (decisões da SME, nomes de
+escolas da rede; nenhum nome de pessoa). ⚠️ Consequência: nas regiões
+retiradas, uma correção do MAPA **não se aplica mais por cópia** — o trecho
+correspondente aqui não existe; o resto (grade, edição, disponibilidade,
+Excel) segue com os mesmos nomes de função do MAPA.
 
 ### Peças novas
 
@@ -125,9 +131,11 @@ nomes de escolas da rede) e **código morto** de partes que nunca rodam aqui
 - **Tudo no navegador**: a escola que troca de computador perde as versões e
   a disponibilidade. Levar ao Supabase exige tabelas com RLS por conta (grade,
   versões, disponibilidade) — foi deixado para depois, por decisão do dono.
-- **Limpar `horario-escola.js`**: tirar o código morto e os comentários do
-  MAPA. Fazer isso sem quebrar a correspondência com a tela do MAPA (que é o
-  que permite trazer correções de lá).
+- **Comentários do MAPA em `horario-escola.js`**: o código morto saiu
+  (2026-12-15); ficam os comentários com decisões da SME e o motor lido
+  pelo `?local=1`. Limpá-los é só redação, sem risco, mas apaga a história de
+  por que cada regra existe. A auditoria do motor ainda devolve contadores de
+  outras unidades (`emOutraEscola`…), sempre zero aqui — a tela não os mostra.
 - Bootstrap e Bootstrap Icons vêm do CDN (`cdn.jsdelivr.net`) — só CSS, sem
   script. Se quiser zerar dependência externa, servir também de `vendor/`.
 - A página aberta direto (`/horario/index.html`) só avisa e não monta nada —
