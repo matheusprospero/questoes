@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- CLASSIFICAÇÃO: PÚBLICO — a página e o código são servidos a qualquer
+     visitante, e a ferramenta só inicia depois do login de uma escola. Não
+     entrega dado nenhum: a planilha, a grade, as versões e a disponibilidade
+     ficam neste navegador. Adaptada da Grade de Horário do MAPA. -->
+<title>Grade de Horário</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+<!-- lê a planilha e exporta o Excel. ⚠️ Cópia FIXA servida do próprio site
+     (vendor/, ExcelJS 4.3.0, licença MIT ao lado), e não do CDN: a página
+     divide a origem com outros sites do domínio, e um script de terceiro
+     adulterado poderia ler o que eles guardam no navegador. 🚫 Não volte ao
+     CDN. O mesmo vale para o supabase-js (vendor/, MIT ao lado). -->
+<script src="vendor/exceljs-4.3.0.min.js"></script>
+<script src="vendor/supabase-js-2.108.2.min.js"></script>
+<script src="config.js"></script>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════
+   O CABEÇALHO, copiado da `resumo-atribuicao.html`.
+
+   ⚠️ CADA TELA É AUTOCONTIDA (§6 do CLAUDE.md): o `<header class="mg-header">`
+   é markup COPIADO, e o CSS dele também — não há folha compartilhada. Esta
+   tela nasceu com o markup e SEM este bloco, e o resultado foi o cabeçalho
+   sem estilo nenhum: marca, título e menu empilhados como texto corrido, com
+   os botões da barra da atribuição virando caixas vazias porque `--primary`
+   não existia (relato da SME em 2026-11-30, com print). 🚫 Ao criar tela
+   nova, copie os DOIS: o `<header>` e estas regras.
+   ═══════════════════════════════════════════════════════════════════════════ */
+    :root {
+      --primary:    #002b5e;
+      --neon-blue:  #00e5ff;
+      --neon-green: #39FF14;
+      --mag:  #2563eb;   /* Magistério II */
+      --arte: #7c3aed;   /* Arte */
+      --ing:  #0d9488;   /* Inglês */
+      --ef:   #d97706;   /* Educação Física */
+    }
+    /* ── Menu padrão do sistema (MAPA) ── */
+    .mg-header {/* barra única: sem filete e sem sombra AQUI. A faixa-título logo abaixo tem
+       o MESMO azul, então o filete ciano de 5px não separava duas barras — ele
+       cortava UMA barra ao meio. Quem fecha o bloco é a borda de baixo da faixa.
+       ⚠️ Isto vale só nas 8 telas em que a faixa é do mesmo azul; nas outras 15 o
+       que vem abaixo é outra barra, de outra cor, e ali o filete continua. */
+      background:var(--primary); color:#fff; border-bottom:0; padding:.9rem 1.6rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; position:relative; z-index:1060; box-shadow:none; }
+    .mg-brand { display:flex; align-items:center; gap:.6rem; min-width:180px; cursor:pointer; }
+    .mg-brand-icon { width:34px; height:34px; display:grid; place-items:center; color:var(--neon-blue); font-size:1.4rem; }
+    .mg-brand h4 { margin:0; font-weight:900; font-size:1.4rem; line-height:1; }
+    .mg-brand-sub { font-size:.63rem; color:rgba(255,255,255,.68); font-weight:800; letter-spacing:.08em; text-transform:uppercase; margin-top:2px; }
+    .mg-nav { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; flex:1; min-width:280px; }
+    .mg-nav-btn { display:inline-flex; align-items:center; gap:.4rem; justify-content:center; min-width:140px; font-size:.78rem; font-weight:900; padding:6px 14px; border-radius:8px; border:2px solid transparent; color:#fff; text-decoration:none; transition:.2s; white-space:nowrap; cursor:pointer; }
+    .mg-nav-btn:hover { border-color:rgba(255,255,255,.4); }
+    .mg-nav-btn.active { background:#fff; color:var(--primary); }
+    .mg-nav-icon { min-width:auto; padding:6px 10px; }
+    .mg-action-btn { background:#fff; color:var(--primary); border:0; border-radius:8px; padding:6px 12px; font-weight:900; font-size:.78rem; display:inline-flex; align-items:center; gap:.4rem; cursor:pointer; }
+    @media (max-width:992px){ .mg-nav-btn{ min-width:auto; } }
+    @media print {
+      .toolbar, .nav-back, .btn-tool, #graficoWrap, .mg-header { display:none !important; }
+      body { background:#fff; }
+      .card-box { box-shadow:none; border:1px solid #e2e8f0; }
+    }
+    /* ── Barra única: o título da tela sobe para o cabeçalho ───────────────
+       .mg-tela é o rótulo da tela ao lado da marca, com um filete vertical de
+       divisa. O menu perde o piso de 150px por botão (7 × 150 = 1.050px não
+       cabem em 1.440 ao lado da marca, do título e do botão de atualizar — foi
+       isso que esbarrou o título no "Início" na primeira tentativa); o rótulo
+       de cada botão mede ~90–130px, o piso só inflava. A marca e as ações
+       perdem os pisos de 180 e 86px pelo mesmo motivo. Medido na Avaliações:
+       topo de 143px (cabeçalho 98 + faixa 45) para 66px em 1440 e 1280. */
+    .mg-tela{display:flex;align-items:center;gap:.55rem;margin-left:.35rem;padding-left:1rem;
+             border-left:1px solid rgba(255,255,255,.18);white-space:nowrap;}
+    .mg-tela > i{color:var(--neon-blue);font-size:1.05rem;}
+    .mg-tela-nome{font-size:.92rem;font-weight:600;line-height:1.15;letter-spacing:.01em;}
+    .mg-tela-sub{font-size:.56rem;color:rgba(255,255,255,.62);font-weight:700;letter-spacing:.09em;text-transform:uppercase;margin-top:1px;}
+    .mg-nav-btn{min-width:auto !important;padding:6px 10px !important;}
+    .mg-nav{gap:5px !important;}
+    .mg-brand{min-width:auto !important;}
+    .mg-actions{min-width:auto !important;}
+    /* Ação com legenda: ícone em cima, nome embaixo. Só ícone não diz o que o
+       botão faz (relato de 2026-09-14, olhando a v2), e ícone + rótulo ao lado
+       não cabe — o "Atualizar" já só aparecia acima de 1400px. Empilhado, o
+       botão mede ~57×34px em vez de 38×38 (só ícone) ou ~90 (rótulo ao lado),
+       e o nome fica visível em toda largura. */
+    .mg-action-btn{flex-direction:column;gap:1px;padding:3px 7px 2px !important;line-height:1;}
+    .mg-action-btn > i{font-size:.92rem;line-height:1;}
+    .mg-action-rotulo{font-size:.58rem;font-weight:600;letter-spacing:.02em;line-height:1;white-space:nowrap;}
+    @media (max-width:1559px){ .mg-tela-sub{display:none;} .mg-tela > i{display:none;} .mg-tela{padding-left:.6rem;margin-left:.2rem;} .mg-tela-nome{font-size:.86rem;} .mg-nav{gap:4px !important;} .mg-nav-btn{padding:6px 5px !important;font-size:.74rem !important;} .mg-action-btn{padding:3px 5px 2px !important;} }
+    @media (max-width:1559px){ .mg-nav > .mg-nav-btn:not(#btnConfig) > i:first-child, .mg-nav > .mg-dd > .mg-dd-toggle > i:first-child{display:none !important;} #btnConfig{padding:6px 4px !important;} }
+    @media (max-width:1365px){ .mg-action-btn:has(> .bi-arrow-clockwise) .mg-action-rotulo{display:none !important;} .mg-brand-sub{display:none !important;} .mg-brand{gap:.4rem !important;} .mg-brand h4{font-size:1.2rem !important;} .mg-tela{padding-left:.5rem !important;} }
+
+/* ── Barra da Atribuição ─────────────────────────────────────────────
+       A MESMA barra de botões da tela de Atribuição, repetida aqui para as
+       telas da atribuição se alcançarem entre si e voltarem à Atribuição
+       (pedido da SME em 2026-10-08). Cópia: tela nova da atribuição entra
+       nesta barra em todas as telas — `tools/testar-atribuicao-resumo.js`
+       reprova cópia divergente. Os modos da Atribuição abrem por
+       `atribuicao.html?modo=…`. */
+    .atrib-modos{background:var(--primary);border-bottom:4px solid var(--neon-blue);padding:.4rem 1.4rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;}
+    .atrib-modos .btn-modo{background:transparent;border:1px solid rgba(0,229,255,.4);color:rgba(255,255,255,.85);border-radius:6px;padding:.25rem .75rem;font-size:.78rem;font-weight:600;text-decoration:none;transition:all .15s;white-space:nowrap;}
+    .atrib-modos .btn-modo:hover{background:rgba(0,229,255,.12);color:#fff;}
+    .atrib-modos .btn-modo.active{background:var(--neon-blue);color:#002b5e;border-color:var(--neon-blue);}
+    @media print{ .atrib-modos{display:none !important;} }
+
+:root{--c-ok:#15803d;--c-med:#a16207;--c-ruim:#b91c1c;}
+body{background:#f6f7f9;}
+.hr-wrap{max-width:1680px;margin:0 auto;padding:1rem 1.2rem 3rem;}
+.hr-card{background:#fff;border:1px solid #e3e8ef;border-radius:14px;padding:1rem 1.2rem;margin-bottom:1rem;}
+.hr-card h2{font-size:1rem;font-weight:700;margin:0 0 .6rem;color:#1a2330;}
+.hr-controles{display:flex;flex-wrap:wrap;gap:.7rem;align-items:flex-end;}
+.hr-f{display:flex;flex-direction:column;gap:.2rem;min-width:0;}
+.hr-f label{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#6b7687;}
+.hr-f.cresce{flex:1 1 260px;min-width:0;}
+.hr-f.cresce select{width:100%;}
+.hr-kpis{display:flex;flex-wrap:wrap;gap:.7rem;}
+.hr-kpi{--c:#0e7490;flex:1 1 150px;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 7%,transparent),transparent);
+  border:1px solid #e3e8ef;border-radius:14px;padding:.6rem .8rem;}
+.hr-kpi .r{font-size:.66rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b7687;}
+.hr-kpi .v{font-size:1.65rem;font-weight:800;line-height:1.1;color:var(--c);}
+.hr-kpi .l{font-size:.72rem;color:#6b7687;}
+.hr-aviso{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:.6rem .9rem;margin-bottom:.7rem;font-size:.86rem;}
+.hr-erro{background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:.7rem 1rem;margin-bottom:.7rem;font-size:.88rem;}
+.hr-vernova{background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:.6rem .9rem;font-size:.86rem;}
+.hr-vernova .bi-question-circle-fill{color:#1d4ed8;}
+.ver-rot{font-size:.82rem;font-weight:600;color:#334155;margin:0 .3rem;}
+.ver-rot input{font-weight:400;border:1px solid #cbd5e1;border-radius:6px;padding:.2rem .5rem;width:16rem;max-width:60vw;margin-left:.3rem;}
+table.ver-tab{border-collapse:collapse;font-size:.82rem;width:100%;}
+table.ver-tab th,table.ver-tab td{border-bottom:1px solid #e3e8ef;padding:.35rem .6rem;text-align:left;vertical-align:top;}
+table.ver-tab th{font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;color:#6b7687;}
+.ver-acoes{white-space:nowrap;text-align:right !important;}
+.ver-acoes .hr-aba{margin-left:.2rem;}
+.hr-aba:disabled{opacity:.45;cursor:default;}
+.ver-selo{display:inline-block;font-size:.68rem;font-weight:700;border-radius:999px;padding:.05rem .5rem;margin-left:.3rem;}
+.ver-selo.tela{background:#e0f2fe;color:#075985;}
+@media print{ .hr-vernova,#detVersoes{display:none !important;} }
+.hr-bom{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:.6rem .9rem;margin-bottom:.7rem;font-size:.86rem;}
+table.hr-aud{border-collapse:collapse;font-size:.82rem;}
+table.hr-aud th,table.hr-aud td{border:1px solid #e3e8ef;padding:.2rem .7rem;}
+table.hr-aud th{background:#f3f5f9;font-weight:600;text-align:left;}
+.bom{color:var(--c-ok);font-weight:700;}.med{color:var(--c-med);font-weight:700;}.ruim{color:var(--c-ruim);font-weight:700;}
+/* ───────────── as grades (tela e papel) ─────────────
+   ⚠️ Desenho de 2026-12-01, depois do relato da SME: "a forma para
+   visualizar manhã e tarde está muito esquisito". Colunas = DIAS, sempre
+   cinco; turnos em bandas empilhadas; um professor por linha. O alvo é a
+   folha A4 PAISAGEM — por isso as medidas são pensadas para caber duas
+   grades de turma lado a lado em 277mm. */
+.hg-secao{font-size:.82rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
+  color:#6b7687;margin:0 0 .6rem;}
+.hr-grades{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:1rem;}
+.hr-grades.hr-uma{grid-template-columns:1fr;}
+/* um professor por linha (pedido da SME), mas sem esticar a grade pela tela
+   inteira: com 5 colunas em 1.600px cada célula viraria um cartaz. */
+.hr-uma .hg{max-width:1040px;}
+/* o QUADRO POR DIA (pedido de uma gestora, 2026-12-14): dias nas linhas,
+   turmas nas colunas, como a planilha que a escola já usa. Com muitas turmas
+   ele passa da tela e rola DENTRO da caixa — nunca a página inteira. */
+.hg-quadro{margin-bottom:1rem;}
+.hq-rola{overflow-x:auto;}
+table.hq-t col.hq-c-dia{width:1.9rem;}
+table.hq-t col.hq-c-pos{width:2.6rem;}
+/* ⚠️ texto ESCURO sobre fundo claro, e com !important: a primeira linha de
+   cada dia é `tr:first-child` do tbody, e a regra `table.hg-t tr:first-child th`
+   (mais específica) trocava o fundo por cinza-claro debaixo de um texto branco
+   — o nome do dia sumia (relato da SME em 2026-12-15, no PDF). Escuro sobre
+   claro também sobrevive à impressão que descarta o fundo. */
+table.hq-t th.hq-dia{background:#dcf0f5 !important;color:#0b4452 !important;padding:0;}
+th.hq-dia span{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);
+  font-size:.66rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;}
+/* cada dia é um bloco: o filete grosso diz onde um dia acaba */
+tbody.hq-bloco{border-top:3px solid #0e7490;}
+
+.hg{border:1px solid #dde3ec;border-radius:10px;overflow:hidden;background:#fff;}
+.hg-cab{padding:.45rem .7rem;background:#f7f9fb;border-bottom:1px solid #dde3ec;
+  display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap;}
+.hg-cab h3{margin:0;font-size:.85rem;font-weight:700;color:#1a2330;}
+.hg-sub{font-size:.7rem;color:#6b7687;}
+.hg-ruim{color:#b45309;font-weight:700;}
+.hg-dot{display:inline-block;width:9px;height:9px;border-radius:50%;
+  background:hsl(var(--h) 60% 45%);margin-right:.4rem;vertical-align:middle;}
+
+table.hg-t{border-collapse:collapse;width:100%;table-layout:fixed;font-size:.66rem;}
+table.hg-t th,table.hg-t td{border:1px solid #e6ebf2;padding:.22rem .3rem;text-align:center;
+  vertical-align:middle;}
+table.hg-t thead th,table.hg-t tr:first-child th{background:#eef1f6;}
+table.hg-t th{font-weight:600;font-size:.64rem;color:#44506a;background:#f3f6fa;}
+th.hg-pos{width:2.4rem;font-size:.62rem;color:#6b7687;}
+tr.hg-turno th{background:#e2e8f0;color:#1a2330;text-transform:uppercase;letter-spacing:.06em;
+  font-size:.6rem;padding:.2rem;text-align:left;}
+/* ⚠️ O intervalo é uma LINHA, não uma borda grossa: a borda não diz o que é,
+   e quem lê a folha precisa saber onde fica o recreio. */
+tr.hg-int td{background:#f7f9fb;color:#94a3b8;font-size:.56rem;letter-spacing:.14em;
+  text-transform:uppercase;padding:.08rem;border-left:0;border-right:0;}
+
+/* ⚠️ `table-layout:fixed` recorta sem avisar: a célula tem ~2,5 cm e
+   "Educação Financeira" não cabe numa linha. Quebrar é o certo — some a
+   linha, nunca a palavra. */
+/* ⚠️ `break-word` + `hyphens`, NUNCA `anywhere`: o corte arbitrário partia
+   "Recuperação" em "Recuperaçã / o", que é pior que a palavra transbordando.
+   A hifenização é do navegador, pelo `lang` da página. */
+td.hg-aula,td.hg-ocup{overflow-wrap:break-word;hyphens:auto;}
+td.hg-aula{background:hsl(var(--h) 70% 94%);color:hsl(var(--h) 55% 20%);line-height:1.15;}
+td.hg-aula b{display:block;font-weight:700;font-size:.66rem;}
+td.hg-aula span{display:block;font-size:.58rem;opacity:.9;}
+/* aula sem professor: hachura, para o olho achar no meio da grade */
+td.hg-sem{background:repeating-linear-gradient(45deg,#fff5f5,#fff5f5 4px,#ffe8e8 4px,#ffe8e8 8px);
+  color:#9a2a2a;}
+td.hg-vazio,td.hg-livre{background:#fcfdfe;}
+td.hg-ocup{background:hsl(var(--h) 70% 93%);color:hsl(var(--h) 55% 20%);line-height:1.15;}
+td.hg-ocup b{display:block;font-weight:700;font-size:.66rem;}
+td.hg-ocup span{display:block;font-size:.56rem;opacity:.85;}
+
+/* ───────────── edição manual ─────────────
+   ⚠️ Três estados têm de se distinguir SEM depender só de cor: selecionado
+   (contorno ciano), fixado pela pessoa (cantoneira) e em conflito (borda
+   vermelha tracejada). Numa grade de 30 células com um matiz por professor,
+   só a cor não separa nada. */
+td[data-t]{cursor:pointer;}
+td.hg-sel{outline:2px solid #0e7490;outline-offset:-2px;}
+td.hg-alvo{outline:2px dashed #0e7490;outline-offset:-2px;background:#e0f2fe !important;}
+td.hg-fixo{box-shadow:inset 0 0 0 1px #334155;}
+/* a cantoneira diz "fixado" sem gastar linha de texto na célula */
+td.hg-fixo::before{content:'';position:absolute;top:0;right:0;border:5px solid transparent;
+  border-top-color:#334155;border-right-color:#334155;}
+td.hg-fixo,td.hg-conflito{position:relative;}
+td.hg-conflito{outline:2px dashed #b91c1c;outline-offset:-2px;}
+td.hg-conflito b{color:#9a2a2a;}
+td.hg-aviso{position:relative;outline:2px dashed #d97706;outline-offset:-2px;}
+td.hg-aviso b{color:#92400e;}
+.hr-ano{align-self:flex-end;}
+.hr-ano:empty{display:none;}
+td.hg-ocup[data-p],td.hg-livre[data-p]{cursor:pointer;}
+td.hg-pode{background:#ecfeff !important;}
+.hg-modo{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:.2rem 0 .5rem;font-size:.82rem;color:#334155;}
+.hg-modo-dica{color:#64748b;font-size:.78rem;flex-basis:100%;}
+.hg-cab .hg-fixtudo{order:3;margin-left:auto !important;border:1px solid #cbd5e1;background:#fff;border-radius:6px;font-size:.66rem;
+  padding:1px 6px;margin-left:6px;color:#334155;cursor:pointer;}
+.hg-cab .hg-fixtudo:hover{background:#f1f5f9;}
+#paineis.modo-fixar td[data-t]{cursor:pointer;}
+#paineis.modo-disp .hg-prof td[data-p]{cursor:pointer;}
+.rd-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:.84rem;}
+.rd-bar .form-select{width:auto;}
+.rd-resumo{font-size:.84rem;margin:.5rem 0;}
+.rd-tab{width:100%;border-collapse:collapse;font-size:.8rem;}
+.rd-tab th,.rd-tab td{border-bottom:1px solid #e2e8f0;padding:3px 6px;text-align:left;vertical-align:top;}
+.rd-tab th{background:#f8fafc;font-weight:700;color:#475569;}
+.rd-escolha{font-size:.8rem;margin:0 0 .5rem;color:#334155;}
+.rd-escolha summary{cursor:pointer;}
+#rdEscLista{max-height:320px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:8px;padding:6px 10px;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 16px;}
+.rd-esc-grupo{display:flex;flex-direction:column;gap:2px;}
+.rd-esc-grupo>b{margin:4px 0 2px;color:#1e3a8a;}
+.rd-esc-grupo label{display:flex;gap:5px;align-items:flex-start;}
+.rd-esc-grupo input{margin-top:2px;}
+.rd-esc-fora{color:#64748b;}
+.rd-esc-fora>b{color:#64748b !important;}
+.rd-tab .rd-motivo{margin-top:2px;font-size:.74rem;color:#7c2d12;font-weight:400;}
+.rd-tab td.n{text-align:right;font-variant-numeric:tabular-nums;}
+.rd-tab .rd-ok{color:#15803d;font-weight:700;}
+.rd-tab .rd-ruim{color:#b91c1c;font-weight:700;}
+.rd-tab .rd-pula{color:#64748b;}
+.rd-tab a{cursor:pointer;}
+.rd-tab .rd-refazer{margin-left:6px;padding:1px 8px;font-size:.72rem;font-weight:600;color:#1e3a8a;white-space:nowrap;}
+.rd-lista{max-height:420px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;}
+#paineis.modo-disp .hg-prof td.hg-d-evitar{background:#fef3c7 !important;}
+#paineis.modo-disp .hg-prof td.hg-d-proibido{background:#fee2e2 !important;}
+.hg-dtag{display:block;font-style:normal;font-size:.54rem;font-weight:700;line-height:1.1;}
+td.hg-d-evitar .hg-dtag{color:#92400e;}
+td.hg-d-proibido .hg-dtag{color:#b91c1c;}
+#paineis.modo-fixar td.hg-fixo{box-shadow:inset 0 0 0 2px #334155;}
+#paineis.modo-fixar td.hg-fixo::before{border-width:7px;}
+.hg-ajuda{font-size:.76rem;color:#44506a;margin:.1rem 0 .7rem;line-height:1.5;}
+.hg-edbarra{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;font-size:.82rem;
+  background:#f0f9ff;border:1px solid #bae6fd;border-radius:9px;padding:.45rem .7rem;
+  margin-bottom:.7rem;}
+.hg-bom{color:#15803d;font-weight:700;}
+
+.hg-folha{display:none;}
+.so-imprime{display:none;}
+
+.hr-abas{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.7rem;}
+.hr-aba{background:#fff;border:1px solid #cbd5e1;color:#334155;border-radius:7px;padding:.25rem .8rem;font-size:.8rem;font-weight:600;cursor:pointer;}
+.hr-aba.on{background:#0e7490;border-color:#0e7490;color:#fff;}
+.hr-prog{font-size:.84rem;color:#44506a;}
+
+/* ───────────── disponibilidade do professor ─────────────
+   ⚠️ TRÊS NÍVEIS, nunca dois (decisão da SME em 2026-11-29): livre · evitar
+   · proibido. As cores seguem essa ordem de gravidade e NÃO são decorativas —
+   quem olha a grade precisa distinguir "não pode" de "prefere não" sem ler. */
+.dp{display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;}
+.dp-lista{flex:0 0 250px;max-height:60vh;overflow:auto;border:1px solid #e3e8ef;border-radius:10px;padding:.4rem;}
+.dp-item{display:flex;align-items:center;gap:.45rem;width:100%;text-align:left;background:none;border:0;border-radius:7px;padding:.35rem .45rem;cursor:pointer;font:inherit;}
+.dp-item:hover{background:#f0f4f8;}
+.dp-item.on{background:#e0f2fe;outline:2px solid #0e7490;}
+.dp-item .nm{flex:1;font-size:.78rem;font-weight:600;line-height:1.15;}
+.dp-item .st{font-size:.62rem;padding:1px 6px;border-radius:20px;font-weight:700;white-space:nowrap;}
+.st-ok{background:#dcfce7;color:#15803d;}
+.st-ap{background:#fef3c7;color:#b45309;}
+.st-im{background:#fee2e2;color:#b91c1c;}
+.dp-painel{flex:1;min-width:430px;}
+.dp-conta{border-radius:9px;padding:.5rem .7rem;font-size:.8rem;margin:.5rem 0;}
+.dp-conta.ok{background:#f0fdf4;border:1px solid #bbf7d0;}
+.dp-conta.ap{background:#fffbeb;border:1px solid #fde68a;}
+.dp-conta.im{background:#fef2f2;border:1px solid #fecaca;}
+.dp-pincel{display:flex;gap:.35rem;align-items:center;flex-wrap:wrap;font-size:.76rem;}
+.dp-pincel .bt{border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:.2rem .6rem;font-size:.76rem;font-weight:600;cursor:pointer;}
+.dp-pincel .bt.on{border-color:#0e7490;background:#0e7490;color:#fff;}
+table.dpg{border-collapse:collapse;font-size:.62rem;width:100%;margin-top:.5rem;}
+table.dpg th,table.dpg td{border:1px solid #e3e8ef;padding:0;text-align:center;}
+table.dpg th{background:#f7f9fb;color:#5a6a7a;font-weight:700;padding:.2rem .15rem;font-size:.6rem;}
+table.dpg th.pos{width:34px;}
+table.dpg tr.recreio td,table.dpg tr.recreio th{border-top:2px solid #cbd5e1;}
+.dpc{display:block;width:100%;border:0;background:#fafbfc;color:#64748b;padding:.3rem .1rem;font:inherit;font-size:.58rem;cursor:pointer;}
+.dpc.evitar{background:#fef3c7;color:#92400e;}
+.dpc.proibido{background:#fee2e2;color:#b91c1c;font-weight:700;}
+/* a posição que não existe naquela faixa do dia (o intermediário da Etapa
+   integral tem 2 horários, não 5): sem célula, para não convidar a marcar
+   horário que não existe */
+table.dpg td.fora{background:repeating-linear-gradient(45deg,#f8fafc,#f8fafc 3px,#eef2f6 3px,#eef2f6 6px);}
+/* a posição que não existe no dia DESTA turma (a 6ª aula de terça e quinta
+   da turma de PEB I de 28 aulas): hachurada e sem alvo */
+td.hg-semaula{background:repeating-linear-gradient(45deg,#f8fafc,#f8fafc 3px,#eef2f6 3px,#eef2f6 6px);}
+/* ───────────── impressão: A4 PAISAGEM ─────────────
+   ⚠️ A folha é o produto final enquanto a tela não salva a grade (§1), e a
+   escola a arquiva. Por isso ela leva a identificação no topo, cada grade
+   inteira numa página só e o cabeçalho de dias repetido quando uma grade
+   longa precisa quebrar. */
+@media print{
+  header.mg-header,.atrib-modos,.hr-controles,.hr-abas,.nao-imprime,
+  #painel,#prog,#detDisp,#detAjustes{display:none !important;}
+  .hr-wrap{max-width:none;padding:0;}
+  .hr-card{border:0;padding:0;margin:0 0 .4rem;background:transparent;}
+  .hr-card h2{font-size:.9rem;}
+  .so-imprime{display:block !important;}
+  .hg-folha{font-size:.78rem;color:#1a2330;border-bottom:1.5px solid #1a2330;
+    padding-bottom:.25rem;margin-bottom:.6rem;}
+  .hg-folha span{float:right;font-weight:400;color:#6b7687;}
+  /* duas grades de turma por linha cabem nos 277mm úteis; o professor fica
+     com a largura toda, que é o pedido da SME */
+  .hr-grades{grid-template-columns:repeat(2,1fr);gap:.5rem;}
+  .hr-grades.hr-uma{grid-template-columns:1fr;}
+  /* ⚠️ A grade não se parte entre páginas: meia tabela no fim da folha é
+     pior que uma folha com espaço sobrando. */
+  .hg{break-inside:avoid;page-break-inside:avoid;}
+  /* ⚠️ o quadro por dia tem cinco dias de aulas e não cabe numa folha: ele
+     quebra ENTRE os dias (cada dia inteiro numa folha), com o cabeçalho das
+     turmas repetido, e ocupa a largura toda sem rolagem */
+  .hg.hg-quadro{break-inside:auto;page-break-inside:auto;overflow:visible;}
+  .hq-rola{overflow:visible;}
+  table.hq-t{min-width:0 !important;}
+  table.hq-t thead{display:table-header-group;}
+  tbody.hq-bloco{break-inside:avoid;page-break-inside:avoid;}
+  /* ⚠️ Cada seção começa em página nova E não se separa das grades dela: o
+     título sozinho no pé da folha ("GRADES POR PROFESSOR" e nada embaixo) foi
+     o que a primeira versão produziu. */
+  .hg-secao{break-before:page;page-break-before:always;margin-top:0;
+    break-after:avoid;page-break-after:avoid;}
+  /* os seis KPIs cabem numa fileira no papel — no retrato da tela eles
+     quebram, aqui há 277mm */
+  .hr-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:.3rem;}
+  .hr-kpi{padding:.3rem .45rem;}
+  .hr-kpi .v{font-size:1.1rem;}
+  /* o nome da escola em cada grade: a folha pode ser recortada */
+  .hg-cab::after{content:attr(data-uni);font-size:.56rem;color:#8a94a6;
+    margin-left:auto;text-transform:uppercase;letter-spacing:.04em;}
+  table.hg-t{font-size:.6rem;}
+  td.hg-aula b,td.hg-ocup b{font-size:.6rem;}
+  td.hg-aula span,td.hg-ocup span{font-size:.54rem;}
+  /* o navegador descarta fundo por padrão, e aqui a cor É a informação */
+  .hg,table.hg-t th,table.hg-t td{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  @page{size:A4 landscape;margin:8mm;}
+}
+</style>
+<style>
+/* nesta plataforma não há cabeçalho da rede: a página começa no conteúdo */
+body{background:#f4f6f9;}
+#planResumo .ok{color:#15803d;font-weight:600;}
+#planResumo .erro{color:#b91c1c;}
+#planResumo ul{margin:.3rem 0 0;padding-left:1.1rem;}
+.acesso-pendente .hr-wrap{display:none;}
+#acesso{position:fixed;inset:0;background:#f1f5f9;display:flex;align-items:center;justify-content:center;z-index:1000;font:15px system-ui;color:#334155;}
+.acesso-cartao{background:#fff;border:1px solid #e3e8ef;border-radius:14px;padding:1.6rem 1.8rem;width:min(92vw,360px);display:flex;flex-direction:column;gap:.7rem;}
+.acesso-cartao h1{font-size:1.25rem;margin:0;color:#0f172a;}
+.acesso-cartao p{margin:0;font-size:.9rem;}
+.acesso-cartao label{display:flex;flex-direction:column;gap:.2rem;font-size:.8rem;font-weight:600;}
+.acesso-cartao input{font:inherit;padding:.5rem .6rem;border:1px solid #cbd5e1;border-radius:8px;}
+.acesso-cartao button{font:inherit;font-weight:700;padding:.55rem;border:0;border-radius:8px;background:#0e7490;color:#fff;cursor:pointer;}
+.acesso-cartao button:disabled{opacity:.6;cursor:default;}
+.acesso-erro{color:#b91c1c;min-height:1.2em;}
+#acessoBarra{position:fixed;top:6px;right:10px;z-index:900;font:12px system-ui;color:#475569;background:#fff;border:1px solid #e3e8ef;border-radius:999px;padding:2px 4px 2px 10px;}
+#acessoBarra button{font:inherit;margin-left:6px;border:0;background:#f1f5f9;border-radius:999px;padding:2px 10px;cursor:pointer;color:#334155;}
+</style>
+</head>
+<body>
+
+<div class="hr-wrap">
+  <!-- A PLANILHA da escola: lida neste navegador, nada vai a servidor nenhum -->
+  <div class="hr-card nao-imprime" id="cardPlanilha">
+    <h2>Planilha da escola</h2>
+    <p class="small text-muted mb-2">Uma linha por aula da turma: turma, turno, disciplina, professor
+      e aulas por semana. A planilha é lida <b>neste navegador</b> — nada dela vai para a internet.
+      Baixe o modelo, preencha e suba aqui.</p>
+    <div class="hr-controles">
+      <div class="hr-f cresce">
+        <label for="arqPlanilha">Planilha (.xlsx ou .csv)</label>
+        <input type="file" id="arqPlanilha" class="form-control form-control-sm" accept=".xlsx,.csv">
+      </div>
+      <div class="hr-f">
+        <button id="btnModelo" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-download"></i> Baixar o modelo
+        </button>
+      </div>
+    </div>
+    <div id="planResumo" class="small mt-2"></div>
+  </div>
+
+  <div class="hr-card nao-imprime">
+    <h2>Montar a grade</h2>
+    <!-- ⚠️ PERFIL primeiro, números depois. O perfil NÃO é um modo à parte:
+         ele só PREENCHE os campos abaixo, que continuam editáveis. Quem monta
+         a grade precisa ver o que o perfil escolheu — um modo opaco faria a
+         mesma escola sair diferente sem ninguém saber por quê. Mexer num
+         número solta o perfil para "ajustado por você". -->
+    <div class="hr-controles">
+      <div class="hr-f cresce">
+        <label for="selUni">Escola</label>
+        <select id="selUni" class="form-select form-select-sm" disabled>
+          <option>suba a planilha da escola</option>
+        </select>
+      </div>
+      <div class="hr-f">
+        <label for="selPerfil">Como apertar</label>
+        <select id="selPerfil" class="form-select form-select-sm">
+          <option value="livre">Livre — fecha fácil</option>
+          <option value="moderado" selected>Moderado — equilíbrio</option>
+          <option value="ajustado">Ajustado — o mais exigente</option>
+        </select>
+      </div>
+      <div class="hr-f">
+        <label for="selMs">Tempo de busca</label>
+        <select id="selMs" class="form-select form-select-sm">
+          <option value="10000">10 segundos</option>
+          <option value="20000" selected>20 segundos</option>
+          <option value="45000">45 segundos</option>
+          <option value="90000">90 segundos</option>
+          <option value="180000">3 minutos</option>
+        </select>
+      </div>
+      <div class="hr-f">
+        <button id="btnGerar" class="btn btn-sm btn-primary" disabled>
+          <i class="bi bi-play-fill"></i> Gerar grade
+        </button>
+      </div>
+      <div class="hr-f">
+        <button id="btnOutra" class="btn btn-sm btn-outline-secondary" disabled
+                title="mesma escola, outra possibilidade">
+          <i class="bi bi-shuffle"></i> Outra possibilidade
+        </button>
+      </div>
+      <div class="hr-f">
+        <button id="btnParar" class="btn btn-sm btn-outline-danger" hidden>
+          <i class="bi bi-stop-fill"></i> Parar
+        </button>
+      </div>
+    </div>
+
+    <details id="detAjustes" class="mt-2">
+      <summary class="small fw-bold" style="cursor:pointer;color:#0e7490">
+        Ajustes finos <span id="rotPerfil" class="text-muted fw-normal"></span>
+      </summary>
+      <div class="hr-controles mt-2">
+        <div class="hr-f">
+          <label for="selJan">Janelas por professor</label>
+          <select id="selJan" class="form-select form-select-sm">
+            <option value="0">nenhuma</option>
+            <option value="1">até 1 na semana</option>
+            <option value="2">até 2</option>
+            <option value="3">até 3</option>
+            <option value="5">até 5</option>
+          </select>
+        </div>
+        <div class="hr-f">
+          <label for="selPiso">Mínimo de aulas por ida</label>
+          <select id="selPiso" class="form-select form-select-sm">
+            <option value="1">1 (sem exigência)</option>
+            <option value="2">2 aulas</option>
+            <option value="3">3 aulas</option>
+            <option value="4">4 aulas</option>
+          </select>
+        </div>
+        <div class="hr-f">
+          <label for="selFolga">Idas a mais permitidas</label>
+          <select id="selFolga" class="form-select form-select-sm">
+            <option value="0">nenhuma além do necessário</option>
+            <option value="1">1 por professor</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="9">sem limite</option>
+          </select>
+        </div>
+        <div class="hr-f">
+          <label for="selPos">Aulas por dia</label>
+          <select id="selPos" class="form-select form-select-sm">
+            <option value="">da planilha (automático)</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+          </select>
+        </div>
+      </div>
+      <p class="small text-muted mt-2 mb-0">
+        <b>Ida</b> é um meio-período em que o professor vem à escola: manhã e tarde
+        do mesmo dia são duas idas. <b>Idas a mais</b> conta a partir do que a carga
+        dele já exige — um professor de 32 aulas não cabe em duas idas, e o limite
+        nunca cobra o impossível. <b>Mínimo de aulas por ida</b> é o que evita a
+        viagem para dar uma aula só.
+      </p>
+    </details>
+    <!-- A disponibilidade fica NESTE navegador: sem marcação, nada restringe. -->
+    <details id="detDisp" class="mt-2" hidden>
+      <summary class="small fw-bold" style="cursor:pointer;color:#0e7490">
+        Disponibilidade dos professores <span id="rotDisp" class="text-muted fw-normal"></span>
+      </summary>
+      <div id="dispCorpo" class="mt-2"></div>
+    </details>
+    <div id="prog" class="hr-prog mt-2"></div>
+    <!-- ⚠️ As VERSÕES da grade (desde 2026-12-12): ao fim de toda geração a
+         tela pergunta se grava (#verNova); o histórico fica em #detVersoes.
+         Versão não é confirmação: não publica nada. -->
+    <div id="verNova" class="hr-vernova mt-2" hidden></div>
+    <details id="detVersoes" class="mt-2" open hidden>
+      <summary class="small fw-bold" style="cursor:pointer;color:#0e7490">
+        Versões gravadas desta grade <span id="rotVer" class="text-muted fw-normal"></span>
+      </summary>
+      <div id="verCorpo" class="mt-2"></div>
+    </details>
+  </div>
+
+  <div id="painel"></div>
+  <div id="saida"></div>
+
+</div>
+
+<script src="horarios-acesso.js"></script>
+</body>
+</html>
