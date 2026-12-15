@@ -7,9 +7,9 @@
  *
  * Sem rede e sem dado real: a planilha é INVENTADA aqui, com nomes fictícios.
  * 1. a leitura da planilha, sem navegador (horario-planilha.js);
- * 2. a página num Chromium, DENTRO de uma moldura da mesma origem, como a
- *    rota /horario a abre: sobe a planilha, gera, grava versão, exporta;
- * 3. a página aberta direto, fora da plataforma, não monta nada.
+ * 2. a página (/horarios/) num Chromium: a porta de login (com um Supabase
+ *    de mentira), depois sobe a planilha, gera, grava versão, exporta;
+ * 3. sem sessão, a página só mostra a porta e a ferramenta não carrega.
  *
  * ⚠️ O ExcelJS vem do CDN na página; aqui ele é servido do pacote local
  * (EXCELJS). Sem a variável, o ensaio diz que pulou — não é aprovação.
@@ -31,7 +31,7 @@ function conferir(nome, obtido, esperado) {
 /* ── 1. a leitura, sem navegador ── */
 console.log('\n1. A planilha vira a lista de aulas');
 global.window = global;
-require(path.join(RAIZ, 'horario', 'horario-planilha.js'));
+require(path.join(RAIZ, 'horarios', 'horario-planilha.js'));
 const P = global.MapaHorarioPlanilha;
 const cab = ['Turma', 'Turno', 'Segmento', 'Disciplina', 'Professor', 'Aulas por semana', 'Regência'];
 const r1 = P.lerLinhas([
@@ -112,12 +112,36 @@ async function principal() {
   const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
   const srv = http.createServer((rq, rs) => {
     const u = decodeURIComponent(rq.url.split('?')[0]);
-    if (u === '/moldura.html') {   // a plataforma, como a rota /horario a abre
-      rs.writeHead(200, { 'content-type': 'text/html' });
-      return rs.end('<!doctype html><iframe id="f" src="/horario/index.html" style="width:1400px;height:2400px"></iframe>');
+    /* o Supabase de mentira: só o que a porta usa (entrar e conferir a conta) */
+    if (u === '/horarios/config.js') {
+      rs.writeHead(200, { 'content-type': 'text/javascript' });
+      return rs.end(`window.HORARIOS_CONFIG = { url: 'http://127.0.0.1:${srv.address().port}/sb', anonKey: 'chave-de-teste' };`);
     }
-    const alvo = path.join(RAIZ, u);
-    if (!alvo.startsWith(RAIZ) || !fs.existsSync(alvo) || fs.statSync(alvo).isDirectory()) { rs.writeHead(404); return rs.end(); }
+    if (u === '/sb/auth/v1/token') {
+      let corpo = '';
+      return rq.on('data', c => corpo += c).on('end', () => {
+        const dados = JSON.parse(corpo || '{}');
+        if (dados.password !== 'senha-certa') {
+          rs.writeHead(400, { 'content-type': 'application/json' });
+          return rs.end(JSON.stringify({ code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' }));
+        }
+        const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+        const agora = Math.floor(Date.now() / 1000);
+        const usuario = { id: '00000000-0000-0000-0000-000000000009', aud: 'authenticated', role: 'authenticated',
+                          email: dados.email, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+        rs.writeHead(200, { 'content-type': 'application/json' });
+        rs.end(JSON.stringify({ access_token: b64({ alg: 'HS256' }) + '.' + b64({ sub: usuario.id, exp: agora + 3600 }) + '.x',
+          token_type: 'bearer', expires_in: 3600, expires_at: agora + 3600, refresh_token: 'r', user: usuario }));
+      });
+    }
+    if (u === '/sb/auth/v1/user') {
+      rs.writeHead(200, { 'content-type': 'application/json' });
+      return rs.end(JSON.stringify({ id: '00000000-0000-0000-0000-000000000009', aud: 'authenticated',
+        role: 'authenticated', email: 'escola@exemplo.com', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() }));
+    }
+    let alvo = path.join(RAIZ, u);
+    if (alvo.startsWith(RAIZ) && fs.existsSync(alvo) && fs.statSync(alvo).isDirectory()) alvo = path.join(alvo, 'index.html');
+    if (!alvo.startsWith(RAIZ) || !fs.existsSync(alvo)) { rs.writeHead(404); return rs.end(); }
     rs.writeHead(200, { 'content-type': tipos[path.extname(alvo)] || 'application/octet-stream' });
     rs.end(fs.readFileSync(alvo));
   });
@@ -135,10 +159,25 @@ async function principal() {
   const pg = await ctx.newPage();
   pg.on('pageerror', e => erros.push(String(e.message)));
 
-  console.log('\n2. A ferramenta dentro da plataforma');
-  await pg.goto(base + '/moldura.html');
-  const fr = await (await pg.waitForSelector('#f')).contentFrame();
-  await fr.waitForSelector('#arqPlanilha');
+  console.log('\n2. A porta de login e a ferramenta');
+  await pg.goto(base + '/horarios/');
+  const fr = pg;
+  await fr.waitForSelector('#acessoForm');
+  conferir('antes de entrar, só a porta: a ferramenta não carrega',
+    [await fr.$eval('#arqPlanilha', e => e.offsetParent === null), await fr.evaluate(() => typeof window.MapaHorarioEscola)],
+    [true, 'undefined']);
+  await fr.fill('#acessoEmail', 'escola@exemplo.com');
+  await fr.fill('#acessoSenha', 'senha-errada');
+  await fr.click('#acessoEntrar');
+  await fr.waitForFunction(() => document.querySelector('#acessoErro').textContent.length > 0);
+  conferir('senha errada: a porta diz e continua fechada',
+    [await fr.$eval('#acessoErro', e => e.textContent), await fr.evaluate(() => typeof window.MapaHorarioEscola)],
+    ['E-mail ou senha incorretos.', 'undefined']);
+  await fr.fill('#acessoSenha', 'senha-certa');
+  await fr.click('#acessoEntrar');
+  await fr.waitForSelector('#acessoBarra');
+  await fr.waitForFunction(() => document.querySelector('#selUni') && document.querySelector('#selUni').textContent.trim() !== '');
+  conferir('entrou: a barra mostra a conta e a ferramenta abre', await fr.$eval('#acessoBarra', e => /escola@exemplo\.com/.test(e.textContent)), true);
   conferir('abre com o convite a subir a planilha, e sem gerar nada',
     [await fr.$eval('#selUni', s => s.textContent.trim()), await fr.$eval('#btnGerar', b => b.disabled)],
     ['suba a planilha da escola', true]);
@@ -180,18 +219,21 @@ async function principal() {
     /Escola Teste · Grade de horário de 2027/.test(String(wbOut.getWorksheet('Turmas').getCell(1, 1).value)), true);
   /* recarregada a página, a última planilha e a grade voltam deste navegador */
   await pg.reload();
-  const fr2 = await (await pg.waitForSelector('#f')).contentFrame();
+  const fr2 = pg;
   await fr2.waitForFunction(() => document.querySelector('#saida .hr-aud'), null, { timeout: 30000 });
   conferir('recarregada, a planilha e a grade voltam deste navegador',
     [/Escola Teste/.test(await fr2.$eval('#planResumo', e => e.textContent)),
      await fr2.$$eval('#paineis td.hg-aula', ts => ts.length)], [true, 50]);
 
-  console.log('\n3. Aberta direto, fora da plataforma');
-  const p2 = await ctx.newPage();
-  p2.on('pageerror', e => erros.push('direto: ' + String(e.message)));
-  await p2.goto(base + '/horario/index.html');
-  conferir('ela não monta nada e aponta para a plataforma',
-    [await p2.$('#arqPlanilha') === null, /abre pela plataforma/.test(await p2.textContent('body'))], [true, true]);
+  console.log('\n3. Sem sessão, só a porta');
+  const ctx2 = await nav.newContext();
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', e => erros.push('sem sessão: ' + String(e.message)));
+  await p2.route(/cdn\.jsdelivr\.net/, r => r.fulfill({ contentType: 'text/css', body: '' }));
+  await p2.goto(base + '/horarios/');
+  await p2.waitForSelector('#acessoForm');
+  conferir('outro navegador, sem sessão: pede o login e não monta nada',
+    [await p2.$('#acessoForm') !== null, await p2.evaluate(() => typeof window.MapaHorarioEscola)], [true, 'undefined']);
 
   console.log('\n4. Nenhum erro de JavaScript');
   conferir('sem erro na página nem no Worker', erros, []);

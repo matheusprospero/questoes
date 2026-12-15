@@ -11,7 +11,6 @@
  * elas. Uma aula que some deixa um horário vago que ninguém explica.
  * ===================================================================== */
 (function () {
-  if (window.__HORARIO_FORA) return;
   const $ = s => document.querySelector(s);
   const esc = x => String(x == null ? '' : x)
     .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

@@ -3,18 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- CLASSIFICAÇÃO: INTERNO — abre dentro da plataforma (rota /horario), para a
-     conta de papel "escola" ou o administrador. Nada desta página vai a
-     servidor nenhum: a planilha, a grade, as versões e a disponibilidade
+<!-- CLASSIFICAÇÃO: PÚBLICO — a página e o código são servidos a qualquer
+     visitante, e a ferramenta só inicia depois do login de uma escola. Não
+     entrega dado nenhum: a planilha, a grade, as versões e a disponibilidade
      ficam neste navegador. Adaptada da Grade de Horário do MAPA. -->
 <title>Grade de Horário</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
 <!-- lê a planilha e exporta o Excel. ⚠️ Cópia FIXA servida do próprio site
-     (vendor/, ExcelJS 4.3.0, licença MIT ao lado), e não do CDN: esta página
-     roda na MESMA origem do aplicativo, onde fica a sessão do Supabase, e um
-     script de terceiro adulterado poderia lê-la. 🚫 Não volte ao CDN. -->
+     (vendor/, ExcelJS 4.3.0, licença MIT ao lado), e não do CDN: a página
+     divide a origem com outros sites do domínio, e um script de terceiro
+     adulterado poderia ler o que eles guardam no navegador. 🚫 Não volte ao
+     CDN. O mesmo vale para o supabase-js (vendor/, MIT ao lado). -->
 <script src="vendor/exceljs-4.3.0.min.js"></script>
+<script src="vendor/supabase-js-2.108.2.min.js"></script>
+<script src="config.js"></script>
 <style>
 /* ═══════════════════════════════════════════════════════════════════════════
    O CABEÇALHO, copiado da `resumo-atribuicao.html`.
@@ -375,7 +378,18 @@ body{background:#f4f6f9;}
 #planResumo .ok{color:#15803d;font-weight:600;}
 #planResumo .erro{color:#b91c1c;}
 #planResumo ul{margin:.3rem 0 0;padding-left:1.1rem;}
-.fora-da-plataforma{max-width:560px;margin:4rem auto;font:15px system-ui;color:#334155;}
+.acesso-pendente .hr-wrap{display:none;}
+#acesso{position:fixed;inset:0;background:#f1f5f9;display:flex;align-items:center;justify-content:center;z-index:1000;font:15px system-ui;color:#334155;}
+.acesso-cartao{background:#fff;border:1px solid #e3e8ef;border-radius:14px;padding:1.6rem 1.8rem;width:min(92vw,360px);display:flex;flex-direction:column;gap:.7rem;}
+.acesso-cartao h1{font-size:1.25rem;margin:0;color:#0f172a;}
+.acesso-cartao p{margin:0;font-size:.9rem;}
+.acesso-cartao label{display:flex;flex-direction:column;gap:.2rem;font-size:.8rem;font-weight:600;}
+.acesso-cartao input{font:inherit;padding:.5rem .6rem;border:1px solid #cbd5e1;border-radius:8px;}
+.acesso-cartao button{font:inherit;font-weight:700;padding:.55rem;border:0;border-radius:8px;background:#0e7490;color:#fff;cursor:pointer;}
+.acesso-cartao button:disabled{opacity:.6;cursor:default;}
+.acesso-erro{color:#b91c1c;min-height:1.2em;}
+#acessoBarra{position:fixed;top:6px;right:10px;z-index:900;font:12px system-ui;color:#475569;background:#fff;border:1px solid #e3e8ef;border-radius:999px;padding:2px 4px 2px 10px;}
+#acessoBarra button{font:inherit;margin-left:6px;border:0;background:#f1f5f9;border-radius:999px;padding:2px 10px;cursor:pointer;color:#334155;}
 </style>
 </head>
 <body>
@@ -528,23 +542,6 @@ body{background:#f4f6f9;}
 
 </div>
 
-<script>
-/* ⚠️ A ferramenta abre DENTRO da plataforma (rota /horario). Aberta direto,
-   ela avisa e aponta para lá. É conforto, não segurança: o código é público
-   e nada aqui toca em dado de servidor. */
-(function () {
-  let dentro = false;
-  try { dentro = window.top !== window && window.top.location.origin === location.origin; } catch (e) {}
-  if (!dentro) {
-    document.body.innerHTML = '<div class="fora-da-plataforma"><h2>Grade de Horário</h2>'
-      + '<p>Esta ferramenta abre pela plataforma. <a href="/horario">Entrar</a></p></div>';
-    window.__HORARIO_FORA = true;
-  }
-})();
-</script>
-<script src="horario-regra.js"></script>
-<script src="horario-planilha.js"></script>
-<script src="horario-escola.js"></script>
-<script src="horario-envio.js"></script>
+<script src="horarios-acesso.js"></script>
 </body>
 </html>

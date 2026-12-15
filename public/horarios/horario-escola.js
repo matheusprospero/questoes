@@ -2,8 +2,9 @@
 /* =====================================================================
  * horario-escola.js  —  a Grade de Horário das ESCOLAS PARTICULARES
  *
- * CLASSIFICAÇÃO: INTERNO — a tela só abre dentro da plataforma, para a conta
- * de papel "escola" (ou o administrador). NADA do que ela lê ou monta vai a
+ * CLASSIFICAÇÃO: PÚBLICO — o código é servido a qualquer visitante, e a tela
+ * só inicia depois do login de uma escola (`horarios-acesso.js`). NADA do que
+ * ela lê ou monta vai a
  * servidor nenhum: a planilha é lida neste navegador, a grade é montada num
  * Web Worker neste navegador, e as versões e a disponibilidade ficam no
  * armazenamento DESTE navegador.
@@ -31,7 +32,7 @@
   /* ── a PLANILHA da escola: { escola, ano, regs } (ver horario-planilha.js).
    * Ela fica guardada neste navegador, para a tela abrir com a última
    * planilha subida. */
-  const PLAN_CHAVE = 'questoes_horario_planilha_v1';
+  const PLAN_CHAVE = 'horarios_planilha_v1';
   let PLANILHA = null;
   function planilhaGuardada() {
     try { const p = JSON.parse(localStorage.getItem(PLAN_CHAVE) || 'null');
@@ -49,7 +50,7 @@
   /* As chaves do navegador levam o ano (e a unidade, quando há). */
   function chaveLocal(base, uni, ano) {
     const a = ano || anoDaTela();
-    return 'questoes_' + (uni == null ? `${base}:${a}` : `${base}:${a}:${uni}`);
+    return 'horarios_' + (uni == null ? `${base}:${a}` : `${base}:${a}:${uni}`);
   }
   const LS = {
     get(base, uni) {
@@ -2185,7 +2186,6 @@
   }
 
   async function iniciar() {
-    if (window.__HORARIO_FORA) return;
     const sel = $('#selUni');
     window.MapaHorarioEscola = {
       /* a planilha lida (ver horario-planilha.js) entra por aqui */

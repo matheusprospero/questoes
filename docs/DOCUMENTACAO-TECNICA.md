@@ -90,6 +90,14 @@ alimentada pelo `registrarResposta`.
 ⚠️ **`v_estudo_dia` é `security_invoker`** — ela respeita o RLS de quem
 consulta. Trocar para `definer` entregaria o estudo de um aluno a outro.
 
+⚠️ **Quem não é professor só altera o próprio `nome` em `perfis`.** O trigger
+`trg_perfis_so_nome` (`perfil_so_nome.sql`) recusa mudança em qualquer outra
+coluna (`papel`, `assinante`, `email`…) — compara a linha inteira, então coluna
+nova já nasce protegida. Antes dele, a policy `perfil_proprio_update` só vigiava
+o `papel`, e o aluno podia se marcar como assinante pela API. Sem JWT (SQL
+Editor, service_role, trigger do auth) não bloqueia. Não use `revoke update` por
+coluna: as telas do professor também são `authenticated`.
+
 ⚠️ **O professor lê os dados dos alunos por policies próprias** (`*_admin_le`)
 em respostas, metas, planos e revisões. Não é `service_role` no front.
 
@@ -141,6 +149,7 @@ A cadeia da venda de acesso **tem ordem obrigatória**:
 turmas.sql → turmas_conteudo.sql → venda_acesso.sql
            → matricula_periodo.sql → matricula_manual.sql
 pagamento_config.sql   (depois de venda_acesso.sql)
+perfil_so_nome.sql     (independente; fecha a edição do próprio perfil ao nome)
 ```
 
 ⚠️ **O SQL Editor do Supabase envolve o script inteiro numa transação.** Um erro

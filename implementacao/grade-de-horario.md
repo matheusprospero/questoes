@@ -1,49 +1,115 @@
 # Grade de Horário para escolas particulares — registro da construção
 
 > Registro de quem constrói: o que foi feito, as decisões, o que falta e como
-> continuar. O funcionamento e o uso estão em `docs/DOCUMENTACAO-TECNICA.md`
-> (§3, "A Grade de Horário") e `docs/MANUAL-DO-USUARIO.md` (§14).
-> Esta pasta não vai ao ar.
+> continuar. É também o manual e a documentação técnica desta ferramenta, de
+> propósito: **ela é um projeto SEPARADO do sistema de questões** e não aparece
+> em `docs/` nem no site de questões. Esta pasta não vai ao ar.
 
 ## Situação em 2026-12-15
 
 | item | estado |
 |---|---|
-| código | na branch `claude/adoring-ride-jhndq4` (commits `fee8f62` e `4e55631`) — **não está na `main`** |
-| `papel_escola.sql` | escrito e testado num Postgres local; **não rodado** no Supabase |
-| publicação (`npm run deploy`) | **não feita** |
-| ensaio `tools/testar-horario.cjs` | 28 de 28 |
+| endereço | `https://matheusprospero.com.br/horarios/` — arquivos em `public/horarios/` (o `npm run deploy` os leva junto; o site de questões não os referencia) |
+| código | na branch `claude/hopeful-fermi-ou4eib` — **não está na `main`**, **não publicado** |
+| banco | **projeto Supabase separado** (só Auth, sem tabela). `public/horarios/config.js` tem a chave publicável; **falta a Project URL** |
+| SQL a rodar | **nenhum no projeto da Grade.** No banco de questões, só `perfil_so_nome.sql` (fecha uma brecha antiga, independente da Grade) |
+| ensaio `tools/testar-horario.cjs` | 31 de 31 |
 | `npm run build` | passa |
-| visto logado, dentro do React | **não** — o ambiente da construção não tinha o `.env` do Supabase. O ensaio abre a ferramenta numa moldura da mesma origem, como a rota faz, mas sem o `AppLayout` nem o login |
+| visto em produção, com o Supabase de verdade | **não** — o ensaio usa um Supabase de mentira |
 
 ### Para publicar, nesta ordem
 
-1. Rodar `papel_escola.sql` no Supabase → SQL Editor. A última consulta deve
-   mostrar uma linha com `'escola'` na lista.
-2. Juntar a branch à `main`.
-3. `npm run deploy` (publica em produção — só com autorização do dono).
-4. Testar em aba anônima: marcar uma conta como escola em **Alunos → Tornar
-   escola**, entrar com ela e conferir que vê só **Grade de Horário**.
+1. **No projeto Supabase da Grade** (o separado): Authentication → Sign In /
+   Providers → Email → **desligar o cadastro público** ("Allow new users to
+   sign up"). Quem cria as contas das escolas é o dono: Authentication →
+   Users → Add user (marcando o e-mail como confirmado).
+2. Preencher `url` em `public/horarios/config.js` (Project Settings → API →
+   Project URL). A chave publicável já está lá.
+3. **No banco de questões**: rodar `perfil_so_nome.sql` no SQL Editor. A
+   última consulta deve listar duas linhas, `policy` e `trigger`.
+4. Juntar a branch à `main` e `npm run deploy` (publica em produção — só com
+   autorização do dono).
+5. Testar em aba anônima: `https://matheusprospero.com.br/horarios/` pede
+   e-mail e senha; entrar com uma conta criada no passo 1; subir uma planilha.
 
 ## O pedido e as decisões (do dono, em 2026-12-15)
 
-Levar a Grade de Horário do MAPA (SME Ribeirão Preto) para esta plataforma,
-para escolas particulares, **sem o GPR**: a fonte é uma planilha que a escola
-sobe.
+Levar a Grade de Horário do MAPA (SME Ribeirão Preto) para escolas
+particulares, **sem o GPR**: a fonte é uma planilha que a escola sobe.
 
 | pergunta | decisão |
 |---|---|
-| quem usa | **cada escola com login próprio** — papel novo `escola`, marcado pelo professor |
+| quem usa | **cada escola com login próprio**, em conta do projeto Supabase da Grade |
+| onde fica | `matheusprospero.com.br/horarios` — **sem nenhuma referência no site de questões** (nem rota, nem menu, nem papel no banco dele) |
+| banco | **projeto Supabase separado**; o de questões não sabe que a Grade existe |
 | onde a grade fica | **só no navegador, por enquanto** — nada no Supabase |
 | a planilha | **modelo proposto** (aba Aulas + aba Escola), baixado na própria tela |
 | o que fica do MAPA | disponibilidade dos professores, edição à mão e fixar, versões gravadas, quadro por dia e Excel |
-| o que sai | professor em outras escolas (ocupação confirmada/sugerida), aula de trânsito e "vai e volta", rodada da Secretaria, ano letivo da base, regra do PEB I (6-5-6-5-6) e conferência das Etapas |
+| o que sai | professor em outras escolas (ocupação confirmada/sugerida), aula de trânsito e "vai e volta", rodada da Secretaria, ano letivo da base, confirmação de horário, regra do PEB I (6-5-6-5-6) e conferência das Etapas |
 
-## Como foi construído
+## Como usar (o manual)
+
+1. Entrar com o e-mail e a senha da escola. A conta só existe se o dono a
+   criou; o botão **Sair** fica no canto superior direito.
+2. **Baixar o modelo** e preencher a aba **Aulas**: uma linha por aula da
+   turma — Turma, Turno (Manhã, Tarde ou Noite), Segmento, Disciplina,
+   Professor, Aulas por semana e Regência ("Sim" para o professor polivalente
+   da turma). Na aba **Escola**, o nome da escola e o ano letivo.
+3. **Subir a planilha** (.xlsx ou .csv). A tela diz quantas turmas,
+   professores e aulas entraram, e lista **cada linha que ficou de fora**, com
+   o número dela e o motivo — e pergunta antes de montar sem elas.
+4. Marcar a **disponibilidade** dos professores (não pode / prefere não), se
+   houver.
+5. **Gerar grade**. Ao fim, a tela pergunta se grava como **versão**.
+6. Ajustar à mão: trocar aulas de lugar, **fixar** o que ficou bom e
+   **Reacomodar o resto**; **Outra possibilidade** gera outra grade.
+7. **Imprimir** ou **Exportar Excel** (turmas, quadro por dia e professores).
+
+⚠️ **Tudo fica no navegador de quem usa**: a planilha, a grade, as versões e a
+disponibilidade. Nada vai para o servidor. Em outro computador (ou depois de
+limpar o navegador), é preciso subir a planilha de novo — e as versões
+gravadas ficam só no computador onde foram gravadas.
+
+⚠️ **O professor é reconhecido pelo NOME.** "Ana Souza" e "ana  souza" são a
+mesma pessoa; "Ana S." é outra. Professor em branco é a aula **a atribuir**.
+
+⚠️ **A mesma turma nos dois turnos** (integral) vira duas grades, uma por
+turno: manhã e tarde são montadas juntas, dividindo os professores.
+
+| parece defeito | o que é |
+|---|---|
+| "Acesso ainda não configurado" | o `config.js` está sem `url` (ou sem chave) |
+| "E-mail ou senha incorretos" | a conta não existe no projeto da Grade — o cadastro público está desligado de propósito; o dono cria a conta |
+| a escola "perdeu" a grade | ela fica no navegador: outro computador ou navegador limpo começa vazio |
+
+## Como foi construído (o técnico)
+
+### Classificação
+
+`/horarios/` é **PÚBLICO** na lista fechada do `CLAUDE.md`: são arquivos
+estáticos, servidos a qualquer visitante, e **não entregam dado nenhum**. A
+ferramenta só inicia depois do login (`horarios-acesso.js`). ⚠️ **É uma
+porta, não um cofre**: o código é público e a grade nunca vai ao servidor; a
+conta serve para saber quem é cliente. Não trate o login como proteção de
+dado, porque não há dado.
+
+### Os dois bancos não se tocam
+
+- O Supabase da Grade (URL e chave publicável em `config.js`) só tem Auth.
+  A chave **publicável** é pública por desenho; a `secret`/`service_role`
+  desse projeto **nunca** entra no repositório.
+- O cliente usa `storageKey: 'horarios-auth'`: a sessão da Grade não se mistura
+  com a do site de questões, que divide a mesma origem (`matheusprospero.com.br`).
+- Pela mesma razão **nada vem de CDN com script**: ExcelJS 4.3.0 e supabase-js
+  2.108.2 estão em `public/horarios/vendor/` (MIT ao lado). Só CSS
+  (Bootstrap e Bootstrap Icons) vem do `cdn.jsdelivr.net`.
+- Os dois sites compartilham o `localStorage` da origem; as chaves da Grade
+  começam todas com `horarios_` (planilha, grade, versões, disponibilidade) e a
+  sessão é `horarios-auth`.
 
 ### O motor é o do MAPA, sem edição
 
-`public/horario/horario-{regra,viabilidade,solver,auditoria,worker}.js` são
+`public/horarios/horario-{regra,viabilidade,solver,auditoria,worker}.js` são
 **cópias byte a byte** dos arquivos da raiz do repositório
 `smedigital-desenv/mapa-sme` (branch `claude/adoring-ride-jhndq4`, commit
 `c9af389`). Para servir aqui, o MAPA ganhou duas mudanças que não alteram nada
@@ -54,45 +120,32 @@ lá (os ensaios de lá passaram todos):
 - um registro com `regencia: true` é regência sem depender do nome da
   disciplina.
 
-⚠️ **Correção no motor se faz NO MAPA e se copia para cá.** Duas cópias
-editadas em separado passam a discordar em silêncio. Para conferir se estão
-iguais: `cmp` de cada arquivo contra o do MAPA.
-⚠️ Esse commit do MAPA **ainda não foi publicado lá** (nem `develop` nem
-`main`). Ele não muda o comportamento do MAPA, mas convém publicá-lo para as
-duas cópias terem a mesma origem.
+⚠️ **Correção no motor se faz NO MAPA e se copia para cá.** Para conferir se
+estão iguais: `cmp` de cada arquivo contra o do MAPA. Esse commit do MAPA
+**ainda não foi publicado lá** (nem `develop` nem `main`).
 
 ### A tela é DERIVADA da do MAPA
 
-`public/horario/horario-escola.js` foi gerado a partir de
-`horario-pagina.js` do MAPA por um script de transformação (cortes ancorados em
-marcadores exatos): sai a base do GPR, o banco (vira "função não existe", e a
-tela segue pelo caminho do navegador que o MAPA já tinha), o ano letivo da
-base, a rodada da Secretaria e a barra de confirmação; o Worker é chamado com
-`?local=1` e recebe `registros`. O script ficou fora do repositório.
+`horario-escola.js` foi gerado a partir de `horario-pagina.js` do MAPA por um
+script de transformação (fora do repositório) e depois teve o **código morto
+retirado em 2026-12-15** (2982 → ~2250 linhas): estado do banco, confirmação
+de horário, ocupação/sugestão/deslocamento de outras unidades, "ignorar outras
+unidades" e versões no banco. ⚠️ Nas regiões retiradas, uma correção do MAPA
+**não se aplica mais por cópia**; o resto (grade, edição, disponibilidade,
+Excel) segue com os mesmos nomes de função. Ficam comentários do MAPA com
+decisões da SME (nenhum nome de pessoa).
 
-⚠️ O **código morto foi retirado em 2026-12-15** (2982 → ~2250 linhas): o
-estado do banco, a confirmação de horário, a ocupação e a sugestão de outras
-unidades, o deslocamento/trânsito, o "ignorar outras unidades" e as versões no
-banco (as versões agora moram só no navegador). Junto saíram a barra
-`#confBarra`, o `#semOutrasWrap` e o CSS dessas peças em `index.html`. O
-arquivo **ainda guarda comentários do MAPA** (decisões da SME, nomes de
-escolas da rede; nenhum nome de pessoa). ⚠️ Consequência: nas regiões
-retiradas, uma correção do MAPA **não se aplica mais por cópia** — o trecho
-correspondente aqui não existe; o resto (grade, edição, disponibilidade,
-Excel) segue com os mesmos nomes de função do MAPA.
-
-### Peças novas
+### Peças
 
 | arquivo | o quê |
 |---|---|
-| `public/horario/horario-planilha.js` | planilha (xlsx/csv) → registros do motor; o modelo para baixar |
-| `public/horario/horario-envio.js` | o quadro "Planilha da escola": lê, resume, lista as linhas recusadas, pergunta antes de montar sem elas |
-| `public/horario/index.html` | a página (estilos do MAPA, sem cabeçalho da rede); fora da moldura não monta nada |
-| `public/horario/vendor/exceljs-4.3.0.min.js` | ExcelJS servido do próprio site (a página roda na origem da sessão do Supabase) |
-| `src/pages/horario/GradeHorario.jsx` | a rota `/horario`: a moldura |
-| `RotaProtegida escolaOuAdmin`, `isEscola` (AuthContext), menu "Escola" e redirecionamento no `AppLayout`, botão "Tornar escola" em Alunos, `definirPapel` em `alunos.js` | o papel `escola` |
-| `papel_escola.sql` | o papel `escola` em `perfis.papel` |
-| `tools/testar-horario.cjs` | o ensaio (`EXCELJS=<pasta do pacote exceljs@4.3.0> node tools/testar-horario.cjs`) |
+| `public/horarios/index.html` | a página (estilos do MAPA, sem cabeçalho da rede); carrega só `config.js` e `horarios-acesso.js` — o resto vem depois do login |
+| `horarios-acesso.js` | a porta: formulário de login, sessão, botão Sair; carrega os scripts da grade na ordem depois de entrar |
+| `config.js` | URL e chave publicável do projeto Supabase da Grade |
+| `horario-planilha.js` | planilha (xlsx/csv) → registros do motor; o modelo para baixar |
+| `horario-envio.js` | o quadro "Planilha da escola": lê, resume, lista as linhas recusadas, pergunta antes de montar sem elas |
+| `horario-escola.js` | a tela |
+| `tools/testar-horario.cjs` | o ensaio (`EXCELJS=<pasta do pacote exceljs@4.3.0> node tools/testar-horario.cjs`): leitura da planilha, a página com um Supabase de mentira (login errado e certo, subir, gerar, versão, Excel, recarregar com a sessão) e a página sem sessão |
 
 ### As regras da planilha (em `horario-planilha.js`)
 
@@ -112,32 +165,18 @@ Excel) segue com os mesmos nomes de função do MAPA.
 
 ## O que falta / dívidas
 
-- **Publicar** (os quatro passos acima).
-- **Ver a tela logada** dentro do React (altura da moldura, menu da conta de
-  escola, redirecionamento de `/` para `/horario`).
-- ~~A conta de escola não edita o próprio nome~~ — resolvido em 2026-12-15 por
-  `perfil_escola_nome.sql` (trigger `trg_perfis_so_nome` recusa mudança fora de
-  `nome` se não for admin; a policy passa a exigir só `id = auth.uid()` ou
-  admin). Testado num Postgres local (8 casos: escola e aluno editam o nome;
-  papel, assinante, email e nome+assinante juntos são recusados; admin muda
-  papel/assinante; sem JWT passa; script roda duas vezes). **Não rodado** no
-  Supabase —
-  rodar DEPOIS de `papel_escola.sql`. Ver a conta de escola salvando o nome em
-  produção ainda está por fazer.
-- Achado e **corrigido no mesmo script**: antes, o aluno podia alterar a própria
-  coluna `assinante` (e `email`) pela API — o check só vigiava `papel`. Por
-  isso o trigger é por linha inteira, não por coluna: o revoke/grant por coluna
-  quebraria as telas do professor (Alunos), que também são `authenticated`.
+- **Project URL** em `config.js` e as contas das escolas (passos 1 e 2 acima).
+- **Publicar** e **ver em produção** com o Supabase de verdade: o ensaio usa um
+  de mentira.
+- **Sem "esqueci a senha"**: quem troca a senha é o dono, no painel do projeto.
 - **Tudo no navegador**: a escola que troca de computador perde as versões e
   a disponibilidade. Levar ao Supabase exige tabelas com RLS por conta (grade,
-  versões, disponibilidade) — foi deixado para depois, por decisão do dono.
-- **Comentários do MAPA em `horario-escola.js`**: o código morto saiu
-  (2026-12-15); ficam os comentários com decisões da SME e o motor lido
-  pelo `?local=1`. Limpá-los é só redação, sem risco, mas apaga a história de
-  por que cada regra existe. A auditoria do motor ainda devolve contadores de
-  outras unidades (`emOutraEscola`…), sempre zero aqui — a tela não os mostra.
-- Bootstrap e Bootstrap Icons vêm do CDN (`cdn.jsdelivr.net`) — só CSS, sem
-  script. Se quiser zerar dependência externa, servir também de `vendor/`.
-- A página aberta direto (`/horario/index.html`) só avisa e não monta nada —
-  é conforto, não segurança: o repositório é público e não há dado nos
-  arquivos.
+  versões, disponibilidade) — foi deixado para depois, por decisão do dono. Aí
+  o projeto separado ganha SQL próprio; hoje não tem nenhum.
+- **Comentários do MAPA em `horario-escola.js`**: ficam as decisões da SME. A
+  auditoria do motor ainda devolve contadores de outras unidades
+  (`emOutraEscola`…), sempre zero aqui — a tela não os mostra.
+- Bootstrap e Bootstrap Icons vêm do CDN (só CSS). Para zerar dependência
+  externa, servir de `vendor/` também.
+- Se a Grade um dia sair do domínio ou ganhar repositório próprio, a pasta
+  `public/horarios/` se move inteira: não há acoplamento com o `src/`.
