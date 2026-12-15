@@ -58,6 +58,8 @@ export function AuthProvider({ children }) {
     autenticado: !!session,
     papel: perfil?.papel ?? null,
     isAdmin: perfil?.papel === 'admin',
+    // conta de escola particular: usa só a Grade de Horário (papel_escola.sql)
+    isEscola: perfil?.papel === 'escola',
     isAssinante: perfil?.assinante === true || perfil?.papel === 'admin',
     signIn,
     signInGoogle,

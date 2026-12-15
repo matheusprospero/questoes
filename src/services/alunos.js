@@ -11,6 +11,17 @@ export async function listarAlunos() {
   return data ?? []
 }
 
+// Papel da conta: 'aluno' ou 'escola' (escola particular que usa a Grade de
+// Horário). Só admin (RLS); o papel 'escola' exige papel_escola.sql no banco.
+export async function definirPapel(id, papel) {
+  if (!['aluno', 'escola'].includes(papel)) throw new Error('papel inválido')
+  const { error } = await supabase
+    .from('perfis')
+    .update({ papel })
+    .eq('id', id)
+  if (error) throw error
+}
+
 // Liberar/retirar o acesso de assinante (vídeos de resolução). Só admin (RLS).
 export async function definirAssinante(id, assinante) {
   const { error } = await supabase

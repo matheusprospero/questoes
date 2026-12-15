@@ -42,7 +42,7 @@ create table perfis (
   id        uuid primary key references auth.users(id) on delete cascade,
   nome      text,
   email     text,
-  papel     text not null default 'aluno' check (papel in ('admin', 'aluno')),
+  papel     text not null default 'aluno' check (papel in ('admin', 'aluno', 'escola')),  -- escola: papel_escola.sql
   assinante boolean not null default false,   -- acesso aos vídeos de resolução
   criado_em timestamptz not null default now()
 );

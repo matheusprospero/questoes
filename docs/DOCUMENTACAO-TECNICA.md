@@ -51,7 +51,38 @@ src/
 importador/       inserção de questões em massa
 supabase/functions/  mp-criar-preferencia, mp-webhook
 google-script/    enviar_emails.gs (cópia de referência)
+public/horario/   a Grade de Horário (HTML/JS puro, aberta numa moldura pela rota /horario)
+tools/            ensaios (testar-horario.cjs)
 ```
+
+### A Grade de Horário (`/horario`, `public/horario/`)
+
+CLASSIFICAÇÃO: **INTERNO** — a rota exige papel `escola` ou `admin`
+(`RotaProtegida escolaOuAdmin`). A ferramenta é uma **adaptação da Grade de
+Horário do MAPA** (SME Ribeirão Preto), sem o GPR e sem o banco da rede:
+
+| arquivo | o quê |
+|---|---|
+| `horario-regra.js`, `-viabilidade.js`, `-solver.js`, `-auditoria.js`, `-worker.js` | o MOTOR — cópia **sem edição** dos do MAPA. Correção nele é feita lá e copiada para cá |
+| `horario-planilha.js` | a planilha (xlsx via ExcelJS do CDN, ou csv) → a lista de aulas do motor; o modelo para baixar |
+| `horario-escola.js` | a tela, derivada da do MAPA sem o banco: tudo no navegador |
+| `horario-envio.js` | o quadro "Planilha da escola" |
+| `index.html` | a página, aberta numa moldura da mesma origem (fora dela não monta nada) |
+
+⚠️ **Nada da grade vai ao Supabase.** A planilha é lida no navegador, o motor
+roda num Web Worker (`horario-worker.js?local=1`) e a planilha, as versões e a
+disponibilidade ficam no `localStorage` (chaves `questoes_horario_*`). O único
+dado no banco é o papel `escola` em `perfis` (`papel_escola.sql`).
+⚠️ Os arquivos de `public/horario/` são CÓDIGO e respondem a qualquer URL,
+como todo o `dist`; não há dado neles. Aberta fora da moldura, a página avisa e
+não monta nada — conforto, não segurança: o repositório é público.
+⚠️ A conta `escola` vê só `/horario` e `/perfil` (o `AppLayout` redireciona o
+resto) e não edita o próprio perfil (a policy `perfil_proprio_update` exige
+`papel = 'aluno'` — é ela que impede alguém de se promover).
+
+`EXCELJS=<pasta do pacote exceljs@4.3.0> node tools/testar-horario.cjs` —
+a leitura da planilha sem navegador e a ferramenta num Chromium, dentro da
+moldura: subir, gerar, gravar versão, exportar, recarregar.
 
 **Regra de camada:** página não chama o banco direto — chama um serviço.
 
@@ -141,6 +172,7 @@ A cadeia da venda de acesso **tem ordem obrigatória**:
 turmas.sql → turmas_conteudo.sql → venda_acesso.sql
            → matricula_periodo.sql → matricula_manual.sql
 pagamento_config.sql   (depois de venda_acesso.sql)
+papel_escola.sql       (independente; antes de publicar a Grade de Horário)
 ```
 
 ⚠️ **O SQL Editor do Supabase envolve o script inteiro numa transação.** Um erro
